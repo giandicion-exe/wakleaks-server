@@ -1,0 +1,10 @@
+[
+  {
+    "id": "4acdad56",
+    "timestamp": "2026-11-26T10:58:14.144Z",
+    "type": "HWID_RESET",
+    "key": "WAK-F46B-9119",
+    "hwid": null,
+    "detail": "Cleared hardware binding and set status to unused"
+  }
+]
