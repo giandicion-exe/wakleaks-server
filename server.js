@@ -509,7 +509,7 @@ app.get("/", (req, res) => {
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>wakleaksoptimizer — Storefront & 152 System Optimizations</title>
+      <title>wakleaksoptimizer</title>
       <style>
         :root {
           --bg: #05060a;
@@ -779,7 +779,7 @@ app.get("/", (req, res) => {
         </section>
 
         <footer class="footer">
-          <div>wakleaksoptimizer Storefront & License Portal</div>
+          <div>wakleaksoptimizer est 2026</div>
           <div><a href="/admin"></a><a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener">Discord</a></div>
         </footer>
       </div>
