@@ -457,6 +457,21 @@ function getWhiteNeonStyles() {
     .footer a:hover { color: #ffffff;
           }
 
+
+    #bwWaveCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.52;
+    }
+    .wrap, .container, .login-card {
+      position: relative;
+      z-index: 1;
+    }
+
     @media (max-width: 600px) {
       .wrap { padding: 14px 16px 40px; }
     }
@@ -553,6 +568,7 @@ function renderAdminLoginPage(errorMsg = "") {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Admin Login — Wak Leaks</title>
+      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
         body { display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -594,6 +610,7 @@ function renderAdminLoginPage(errorMsg = "") {
       </style>
     </head>
     <body>
+      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="login-card">
         <div class="logo">
           <img src="/wak_logo.png" alt="WAK" onerror="this.style.display='none'" />
@@ -607,6 +624,82 @@ function renderAdminLoginPage(errorMsg = "") {
         ${errorMsg ? `<div class="err">${escapeHtml(errorMsg)}</div>` : ""}
         <a href="/" class="back-link">← Back to Storefront</a>
       </div>
+
+      <script>
+        (function initBwWaveBg() {
+          const canvas = document.getElementById("bwWaveCanvas");
+          if (!canvas) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+
+          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          let width = 0;
+          let height = 0;
+          let dpr = Math.min(window.devicePixelRatio || 1, 2);
+          let rafId = null;
+          let t = 0;
+
+          function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          function drawFrame(timeSec) {
+            ctx.clearRect(0, 0, width, height);
+            const bandCount = 9;
+            const step = 10;
+
+            for (let b = 0; b < bandCount; b++) {
+              const ratio = b / (bandCount - 1);
+              const baseY = height * (0.16 + ratio * 0.72);
+              const amp1 = 22 + ratio * 28;
+              const amp2 = 10 + (1 - ratio) * 18;
+              const freq1 = 0.0032 + b * 0.00035;
+              const freq2 = 0.0071 - b * 0.00025;
+              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
+              const speed2 = 0.92 + b * 0.05;
+
+              ctx.beginPath();
+              for (let x = -step; x <= width + step; x += step) {
+                const y =
+                  baseY +
+                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
+                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
+                if (x === -step) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+
+              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
+              ctx.strokeStyle = b % 3 === 0
+                ? "rgba(255, 255, 255, " + alpha + ")"
+                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
+              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
+              ctx.stroke();
+            }
+          }
+
+          function tick(nowMs) {
+            t = nowMs * 0.001;
+            drawFrame(t);
+            if (!prefersReduced) {
+              rafId = requestAnimationFrame(tick);
+            }
+          }
+
+          resize();
+          window.addEventListener("resize", resize, { passive: true });
+          if (prefersReduced) {
+            drawFrame(0);
+          } else {
+            rafId = requestAnimationFrame(tick);
+          }
+        })();
+      </script>
+
     </body>
     </html>
   `;
@@ -656,6 +749,7 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Official Wak Leaks</title>
+      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
 
@@ -795,6 +889,7 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
       </style>
     </head>
     <body>
+      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="wrap">
         ${renderNavbar("home")}
 
@@ -962,6 +1057,82 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
           }
         }
       </script>
+
+      <script>
+        (function initBwWaveBg() {
+          const canvas = document.getElementById("bwWaveCanvas");
+          if (!canvas) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+
+          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          let width = 0;
+          let height = 0;
+          let dpr = Math.min(window.devicePixelRatio || 1, 2);
+          let rafId = null;
+          let t = 0;
+
+          function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          function drawFrame(timeSec) {
+            ctx.clearRect(0, 0, width, height);
+            const bandCount = 9;
+            const step = 10;
+
+            for (let b = 0; b < bandCount; b++) {
+              const ratio = b / (bandCount - 1);
+              const baseY = height * (0.16 + ratio * 0.72);
+              const amp1 = 22 + ratio * 28;
+              const amp2 = 10 + (1 - ratio) * 18;
+              const freq1 = 0.0032 + b * 0.00035;
+              const freq2 = 0.0071 - b * 0.00025;
+              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
+              const speed2 = 0.92 + b * 0.05;
+
+              ctx.beginPath();
+              for (let x = -step; x <= width + step; x += step) {
+                const y =
+                  baseY +
+                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
+                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
+                if (x === -step) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+
+              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
+              ctx.strokeStyle = b % 3 === 0
+                ? "rgba(255, 255, 255, " + alpha + ")"
+                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
+              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
+              ctx.stroke();
+            }
+          }
+
+          function tick(nowMs) {
+            t = nowMs * 0.001;
+            drawFrame(t);
+            if (!prefersReduced) {
+              rafId = requestAnimationFrame(tick);
+            }
+          }
+
+          resize();
+          window.addEventListener("resize", resize, { passive: true });
+          if (prefersReduced) {
+            drawFrame(0);
+          } else {
+            rafId = requestAnimationFrame(tick);
+          }
+        })();
+      </script>
+
     </body>
     </html>
   `);
@@ -978,6 +1149,7 @@ app.get("/faq", (req, res) => {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>FAQ — Wak Leaks</title>
+      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
         .page-hero {
@@ -1014,6 +1186,7 @@ app.get("/faq", (req, res) => {
       </style>
     </head>
     <body>
+      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="wrap">
         ${renderNavbar("faq")}
 
@@ -1044,6 +1217,82 @@ app.get("/faq", (req, res) => {
 
         ${renderFooter()}
       </div>
+
+      <script>
+        (function initBwWaveBg() {
+          const canvas = document.getElementById("bwWaveCanvas");
+          if (!canvas) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+
+          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          let width = 0;
+          let height = 0;
+          let dpr = Math.min(window.devicePixelRatio || 1, 2);
+          let rafId = null;
+          let t = 0;
+
+          function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          function drawFrame(timeSec) {
+            ctx.clearRect(0, 0, width, height);
+            const bandCount = 9;
+            const step = 10;
+
+            for (let b = 0; b < bandCount; b++) {
+              const ratio = b / (bandCount - 1);
+              const baseY = height * (0.16 + ratio * 0.72);
+              const amp1 = 22 + ratio * 28;
+              const amp2 = 10 + (1 - ratio) * 18;
+              const freq1 = 0.0032 + b * 0.00035;
+              const freq2 = 0.0071 - b * 0.00025;
+              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
+              const speed2 = 0.92 + b * 0.05;
+
+              ctx.beginPath();
+              for (let x = -step; x <= width + step; x += step) {
+                const y =
+                  baseY +
+                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
+                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
+                if (x === -step) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+
+              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
+              ctx.strokeStyle = b % 3 === 0
+                ? "rgba(255, 255, 255, " + alpha + ")"
+                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
+              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
+              ctx.stroke();
+            }
+          }
+
+          function tick(nowMs) {
+            t = nowMs * 0.001;
+            drawFrame(t);
+            if (!prefersReduced) {
+              rafId = requestAnimationFrame(tick);
+            }
+          }
+
+          resize();
+          window.addEventListener("resize", resize, { passive: true });
+          if (prefersReduced) {
+            drawFrame(0);
+          } else {
+            rafId = requestAnimationFrame(tick);
+          }
+        })();
+      </script>
+
     </body>
     </html>
   `);
@@ -1061,6 +1310,7 @@ app.get("/contact", (req, res) => {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Contact — Wak Leaks</title>
+      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
         .page-hero {
@@ -1110,6 +1360,7 @@ app.get("/contact", (req, res) => {
       </style>
     </head>
     <body>
+      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="wrap">
         ${renderNavbar("contact")}
 
@@ -1159,6 +1410,82 @@ app.get("/contact", (req, res) => {
 
         ${renderFooter()}
       </div>
+
+      <script>
+        (function initBwWaveBg() {
+          const canvas = document.getElementById("bwWaveCanvas");
+          if (!canvas) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+
+          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          let width = 0;
+          let height = 0;
+          let dpr = Math.min(window.devicePixelRatio || 1, 2);
+          let rafId = null;
+          let t = 0;
+
+          function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          function drawFrame(timeSec) {
+            ctx.clearRect(0, 0, width, height);
+            const bandCount = 9;
+            const step = 10;
+
+            for (let b = 0; b < bandCount; b++) {
+              const ratio = b / (bandCount - 1);
+              const baseY = height * (0.16 + ratio * 0.72);
+              const amp1 = 22 + ratio * 28;
+              const amp2 = 10 + (1 - ratio) * 18;
+              const freq1 = 0.0032 + b * 0.00035;
+              const freq2 = 0.0071 - b * 0.00025;
+              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
+              const speed2 = 0.92 + b * 0.05;
+
+              ctx.beginPath();
+              for (let x = -step; x <= width + step; x += step) {
+                const y =
+                  baseY +
+                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
+                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
+                if (x === -step) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+
+              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
+              ctx.strokeStyle = b % 3 === 0
+                ? "rgba(255, 255, 255, " + alpha + ")"
+                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
+              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
+              ctx.stroke();
+            }
+          }
+
+          function tick(nowMs) {
+            t = nowMs * 0.001;
+            drawFrame(t);
+            if (!prefersReduced) {
+              rafId = requestAnimationFrame(tick);
+            }
+          }
+
+          resize();
+          window.addEventListener("resize", resize, { passive: true });
+          if (prefersReduced) {
+            drawFrame(0);
+          } else {
+            rafId = requestAnimationFrame(tick);
+          }
+        })();
+      </script>
+
     </body>
     </html>
   `);
@@ -1466,6 +1793,7 @@ app.get("/admin", requireAdmin, (req, res) => {
     <!DOCTYPE html>
     <html lang="en">
     <head>
+    <link rel="icon" type="image/png" href="wak_icon.png">
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Wak Leaks - ADMIN</title>
@@ -1624,6 +1952,7 @@ app.get("/admin", requireAdmin, (req, res) => {
       </style>
     </head>
     <body>
+      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="container">
         <header class="topbar">
           <div class="brand">
@@ -1773,6 +2102,82 @@ app.get("/admin", requireAdmin, (req, res) => {
           });
         }
       </script>
+
+      <script>
+        (function initBwWaveBg() {
+          const canvas = document.getElementById("bwWaveCanvas");
+          if (!canvas) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+
+          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          let width = 0;
+          let height = 0;
+          let dpr = Math.min(window.devicePixelRatio || 1, 2);
+          let rafId = null;
+          let t = 0;
+
+          function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          function drawFrame(timeSec) {
+            ctx.clearRect(0, 0, width, height);
+            const bandCount = 9;
+            const step = 10;
+
+            for (let b = 0; b < bandCount; b++) {
+              const ratio = b / (bandCount - 1);
+              const baseY = height * (0.16 + ratio * 0.72);
+              const amp1 = 22 + ratio * 28;
+              const amp2 = 10 + (1 - ratio) * 18;
+              const freq1 = 0.0032 + b * 0.00035;
+              const freq2 = 0.0071 - b * 0.00025;
+              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
+              const speed2 = 0.92 + b * 0.05;
+
+              ctx.beginPath();
+              for (let x = -step; x <= width + step; x += step) {
+                const y =
+                  baseY +
+                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
+                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
+                if (x === -step) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+
+              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
+              ctx.strokeStyle = b % 3 === 0
+                ? "rgba(255, 255, 255, " + alpha + ")"
+                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
+              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
+              ctx.stroke();
+            }
+          }
+
+          function tick(nowMs) {
+            t = nowMs * 0.001;
+            drawFrame(t);
+            if (!prefersReduced) {
+              rafId = requestAnimationFrame(tick);
+            }
+          }
+
+          resize();
+          window.addEventListener("resize", resize, { passive: true });
+          if (prefersReduced) {
+            drawFrame(0);
+          } else {
+            rafId = requestAnimationFrame(tick);
+          }
+        })();
+      </script>
+
     </body>
     </html>
   `);
