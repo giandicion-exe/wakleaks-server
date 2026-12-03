@@ -40,6 +40,8 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "change-this-admin-pass";
 const KEY_PRICE = Number(process.env.KEY_PRICE || 300);
 const CURRENCY = process.env.CURRENCY || "₱";
 const DISCORD_INVITE = process.env.DISCORD_INVITE || "https://discord.gg/wakleaks";
+const DEFAULT_DOWNLOAD_URL = (process.env.DOWNLOAD_URL || "").trim();
+const DEFAULT_APP_VERSION = (process.env.APP_VERSION || "v3.0").trim();
 
 // Optional external cloud persistence (for Render Free Tier without Persistent Disk)
 const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/+$/, "");
@@ -100,10 +102,16 @@ app.get("/wak_logo.png", (req, res) => {
 // DATABASE & CLOUD MIRROR ENGINE
 // =====================================================================
 function normalizeDb(parsed) {
+  const rawSettings = parsed && typeof parsed.settings === "object" && parsed.settings !== null ? parsed.settings : {};
   return {
     keys: parsed && typeof parsed.keys === "object" && parsed.keys !== null ? parsed.keys : {},
     hwids: parsed && typeof parsed.hwids === "object" && parsed.hwids !== null ? parsed.hwids : {},
     support_messages: Array.isArray(parsed && parsed.support_messages) ? parsed.support_messages : [],
+    settings: {
+      download_url: String(rawSettings.download_url || DEFAULT_DOWNLOAD_URL || "").trim(),
+      app_version: String(rawSettings.app_version || DEFAULT_APP_VERSION || "v3.0").trim(),
+      release_notes: String(rawSettings.release_notes || "Automatic PC Fit & Risk Detection + Smart Recommended Selection").trim(),
+    },
     updated_at: (parsed && parsed.updated_at) || new Date().toISOString(),
   };
 }
@@ -231,7 +239,16 @@ async function initPersistence() {
     const mergedMessages = Array.from(msgMap.values())
       .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
       .slice(0, 200);
-    memoryDb = normalizeDb({ keys: mergedKeys, hwids: mergedHwids, support_messages: mergedMessages });
+    const mergedSettings = {
+      ...(localDb.settings || {}),
+      ...(cloudDb.settings || {}),
+    };
+    memoryDb = normalizeDb({
+      keys: mergedKeys,
+      hwids: mergedHwids,
+      support_messages: mergedMessages,
+      settings: mergedSettings,
+    });
     writeDiskDb(memoryDb);
     if (Object.keys(mergedKeys).length !== cloudCount || localCount > 0) {
       await pushCloudDb(memoryDb);
@@ -355,7 +372,7 @@ function getWhiteNeonStyles() {
       --warn: #e4e4e7;
       --err: #fda4af;
       --neon-glow: 0 0 18px rgba(255, 255, 255, 0.34), 0 0 42px rgba(255, 255, 255, 0.12);
-      }
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Inter, system-ui, -apple-system, sans-serif; }
     html { scroll-behavior: smooth; }
     body {
@@ -389,8 +406,7 @@ function getWhiteNeonStyles() {
       display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .nav-logo img { width: 100%; height: 100%; object-fit: cover; }
-    .brand-title { font-weight: 900; font-size: 15px; letter-spacing: 0.4px; color: #ffffff;
-          }
+    .brand-title { font-weight: 900; font-size: 15px; letter-spacing: 0.4px; color: #ffffff; }
     .brand-sub { font-size: 11px; color: var(--muted); }
     .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .nav-btn {
@@ -454,23 +470,7 @@ function getWhiteNeonStyles() {
       font-size: 12.5px; color: var(--muted);
     }
     .footer a { color: #e4e4e7; text-decoration: none; font-weight: 700; margin-left: 14px; }
-    .footer a:hover { color: #ffffff;
-          }
-
-
-    #bwWaveCanvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 0;
-      pointer-events: none;
-      opacity: 0.52;
-    }
-    .wrap, .container, .login-card {
-      position: relative;
-      z-index: 1;
-    }
+    .footer a:hover { color: #ffffff; }
 
     @media (max-width: 600px) {
       .wrap { padding: 14px 16px 40px; }
@@ -487,11 +487,12 @@ function renderNavbar(activeTab = "home") {
         </div>
         <div>
           <div class="brand-title">Wak Leaks</div>
-          <div class="brand-sub">Optimizer • Coded &amp; By Wak</div>
+          <div class="brand-sub">Optimizer • Dos &amp; Wak</div>
         </div>
       </a>
       <div class="nav-links">
         <a href="/" class="nav-btn ${activeTab === "home" ? "active" : ""}">Home</a>
+        <a href="/#download" class="nav-btn">Download</a>
         <a href="/#tweaks" class="nav-btn">Tweaks</a>
         <a href="/faq" class="nav-btn ${activeTab === "faq" ? "active" : ""}">FAQ</a>
         <a href="/contact" class="nav-btn ${activeTab === "contact" ? "active" : ""}">Contact</a>
@@ -508,6 +509,7 @@ function renderFooter() {
       <div>Wak Leaks • EST &amp; 2026</div>
       <div>
         <a href="/">Home</a>
+        <a href="/#download">Download</a>
         <a href="/faq">FAQ</a>
         <a href="/contact">Contact</a>
         <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener">Discord</a>
@@ -568,7 +570,6 @@ function renderAdminLoginPage(errorMsg = "") {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Admin Login — Wak Leaks</title>
-      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
         body { display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -585,8 +586,7 @@ function renderAdminLoginPage(errorMsg = "") {
           display: flex; align-items: center; justify-content: center; overflow: hidden;
         }
         .logo img { width: 100%; height: 100%; object-fit: cover; }
-        h1 { font-size: 20px; font-weight: 850; margin-bottom: 6px;
-          }
+        h1 { font-size: 20px; font-weight: 850; margin-bottom: 6px; }
         p { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
         input[type="password"] {
           width: 100%; padding: 12px 14px; border-radius: 10px;
@@ -610,7 +610,6 @@ function renderAdminLoginPage(errorMsg = "") {
       </style>
     </head>
     <body>
-      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="login-card">
         <div class="logo">
           <img src="/wak_logo.png" alt="WAK" onerror="this.style.display='none'" />
@@ -624,82 +623,6 @@ function renderAdminLoginPage(errorMsg = "") {
         ${errorMsg ? `<div class="err">${escapeHtml(errorMsg)}</div>` : ""}
         <a href="/" class="back-link">← Back to Storefront</a>
       </div>
-
-      <script>
-        (function initBwWaveBg() {
-          const canvas = document.getElementById("bwWaveCanvas");
-          if (!canvas) return;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
-
-          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          let width = 0;
-          let height = 0;
-          let dpr = Math.min(window.devicePixelRatio || 1, 2);
-          let rafId = null;
-          let t = 0;
-
-          function resize() {
-            dpr = Math.min(window.devicePixelRatio || 1, 2);
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = Math.floor(width * dpr);
-            canvas.height = Math.floor(height * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          }
-
-          function drawFrame(timeSec) {
-            ctx.clearRect(0, 0, width, height);
-            const bandCount = 9;
-            const step = 10;
-
-            for (let b = 0; b < bandCount; b++) {
-              const ratio = b / (bandCount - 1);
-              const baseY = height * (0.16 + ratio * 0.72);
-              const amp1 = 22 + ratio * 28;
-              const amp2 = 10 + (1 - ratio) * 18;
-              const freq1 = 0.0032 + b * 0.00035;
-              const freq2 = 0.0071 - b * 0.00025;
-              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
-              const speed2 = 0.92 + b * 0.05;
-
-              ctx.beginPath();
-              for (let x = -step; x <= width + step; x += step) {
-                const y =
-                  baseY +
-                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
-                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
-                if (x === -step) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              }
-
-              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
-              ctx.strokeStyle = b % 3 === 0
-                ? "rgba(255, 255, 255, " + alpha + ")"
-                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
-              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
-              ctx.stroke();
-            }
-          }
-
-          function tick(nowMs) {
-            t = nowMs * 0.001;
-            drawFrame(t);
-            if (!prefersReduced) {
-              rafId = requestAnimationFrame(tick);
-            }
-          }
-
-          resize();
-          window.addEventListener("resize", resize, { passive: true });
-          if (prefersReduced) {
-            drawFrame(0);
-          } else {
-            rafId = requestAnimationFrame(tick);
-          }
-        })();
-      </script>
-
     </body>
     </html>
   `;
@@ -735,12 +658,14 @@ app.get("/admin/logout", (req, res) => {
 });
 
 // =====================================================================
-// 1. PUBLIC STOREFRONT / LANDING PAGE (WHITE NEON & BLACK + FAQ/CONTACT)
+// 1. PUBLIC STOREFRONT / LANDING PAGE (WHITE NEON & BLACK + DOWNLOAD GATE)
 // =====================================================================
 app.get(["/", "/en-us", "/en-us/"], (req, res) => {
   const db = loadDb();
   const keysList = Object.values(db.keys);
   const availableCount = keysList.filter((k) => k.status !== "used").length;
+  const appVersion = (db.settings && db.settings.app_version) || DEFAULT_APP_VERSION || "v3.0";
+  const releaseNotes = (db.settings && db.settings.release_notes) || "Automatic PC Fit & Risk Detection + Smart Recommended Selection";
 
   res.send(`
     <!DOCTYPE html>
@@ -749,7 +674,6 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Official Wak Leaks</title>
-      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
 
@@ -772,9 +696,7 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
           font-size: 42px; font-weight: 900; letter-spacing: -1px; line-height: 1.08;
           margin-bottom: 14px;
         }
-        .grad-text {
-          color: #ffffff;
-          }
+        .grad-text { color: #ffffff; }
         .hero p { color: var(--muted); font-size: 15px; max-width: 58ch; margin-bottom: 24px; }
         .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 26px; }
 
@@ -782,14 +704,11 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
           display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
           padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.16);
         }
-        .metric-box .m-val {
-          font-size: 19px; font-weight: 900; color: #ffffff;
-          }
+        .metric-box .m-val { font-size: 19px; font-weight: 900; color: #ffffff; }
         .metric-box .m-lbl { font-size: 11.5px; color: var(--muted); }
 
         .checker-panel { display: flex; flex-direction: column; justify-content: space-between; }
-        .checker-panel h2 { font-size: 19px; font-weight: 850; margin-bottom: 6px;
-          }
+        .checker-panel h2 { font-size: 19px; font-weight: 850; margin-bottom: 6px; }
         .checker-panel p { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
         .input-group { display: flex; gap: 8px; margin-bottom: 14px; }
         .key-input {
@@ -823,12 +742,42 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
           font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between;
         }
 
+        /* DOWNLOAD GATE SECTION */
+        .download-section {
+          padding: 30px; border-radius: 24px;
+          background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(10, 11, 14, 0.96));
+          border: 1px solid rgba(255, 255, 255, 0.65);
+          box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), 0 0 26px rgba(255, 255, 255, 0.14);
+          margin-bottom: 42px;
+          display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 24px; align-items: center;
+        }
+        .dl-info h2 { font-size: 26px; font-weight: 900; margin: 10px 0 8px; letter-spacing: -0.5px; }
+        .dl-info p { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; max-width: 54ch; }
+        .dl-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #e4e4e7; }
+        .dl-meta span {
+          padding: 5px 10px; border-radius: 8px;
+          background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        .dl-gate-box {
+          padding: 22px; border-radius: 18px;
+          background: rgba(6, 7, 9, 0.9); border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+        .dl-gate-box label {
+          display: block; font-size: 11.5px; font-weight: 800; text-transform: uppercase;
+          letter-spacing: 0.7px; color: #e4e4e7; margin-bottom: 8px;
+        }
+        .dl-unlocked-card {
+          margin-top: 12px; padding: 14px; border-radius: 12px;
+          background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.75);
+          box-shadow: 0 0 18px rgba(255, 255, 255, 0.2);
+          display: flex; flex-direction: column; gap: 10px;
+        }
+
         .sec-head {
           display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 10px;
           margin: 34px 0 18px;
         }
-        .sec-head h2 { font-size: 24px; font-weight: 900; letter-spacing: -0.4px;
-          }
+        .sec-head h2 { font-size: 24px; font-weight: 900; letter-spacing: -0.4px; }
         .sec-head p { font-size: 13px; color: var(--muted); }
 
         .bento-grid {
@@ -869,7 +818,7 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
         }
         .price-big {
           font-size: 36px; font-weight: 950; color: #ffffff; letter-spacing: -0.6px; margin: 8px 0 4px;
-          }
+        }
         .feat-list {
           list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
           margin: 18px 0 22px; font-size: 13px; color: #f4f4f5;
@@ -879,7 +828,7 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
         .safety-list strong { color: #ffffff; }
 
         @media (max-width: 980px) {
-          .hero, .tier-grid { grid-template-columns: 1fr; }
+          .hero, .tier-grid, .download-section { grid-template-columns: 1fr; }
           .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media (max-width: 600px) {
@@ -889,36 +838,35 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
       </style>
     </head>
     <body>
-      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="wrap">
         ${renderNavbar("home")}
 
         <section class="hero">
           <div class="hero-panel">
             <div class="badge-row">
-              <span class="pill-badge">v2.3.7 • 174 Tweaks</span>
-              <span class="pill-badge pill-shield">Coded &amp; By wak</span>
+              <span class="pill-badge">${escapeHtml(appVersion)} • 185+ Tweaks</span>
+              <span class="pill-badge pill-shield">dos &amp; wak</span>
             </div>
             <h1><span class="grad-text">Peak FPS.</span><br/>Zero Compromise.</h1>
             <p>
               Precision Windows system and competitive game tuning built for Valorant, Roblox, and FiveM.
-              Every toggle includes instant JSON backup rollback and single-PC license protection.
+              Now featuring Automatic PC Fit &amp; Risk Detection, Smart Recommended presets, and instant rollback.
             </p>
             <div class="hero-actions">
               <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" class="btn-cta btn-cta-main">
                 Get License (${escapeHtml(formatPeso(KEY_PRICE))})
               </a>
-              <a href="#tweaks" class="btn-cta btn-cta-sub">View 8 Categories</a>
-              <a href="/faq" class="btn-cta btn-cta-sub">FAQ &amp; Contact</a>
+              <a href="#download" class="btn-cta btn-cta-sub">Download ${escapeHtml(appVersion)}</a>
+              <a href="#tweaks" class="btn-cta btn-cta-sub">View Categories</a>
             </div>
             <div class="hero-metrics">
               <div class="metric-box">
-                <div class="m-val">174</div>
+                <div class="m-val">185+</div>
                 <div class="m-lbl">Curated Tweaks</div>
               </div>
               <div class="metric-box">
                 <div class="m-val">1-Click</div>
-                <div class="m-lbl">Restore to Default</div>
+                <div class="m-lbl">Smart Recommended</div>
               </div>
               <div class="metric-box">
                 <div class="m-val">${availableCount}</div>
@@ -946,51 +894,79 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
           </div>
         </section>
 
+        <!-- KEY-GATED CLIENT DOWNLOAD SECTION -->
+        <section id="download" class="download-section">
+          <div class="dl-info">
+            <span class="pill-badge pill-shield">Verified Customer Download • ${escapeHtml(appVersion)}</span>
+            <h2>Download Wak Leaks Optimizer</h2>
+            <p>
+              Enter your valid generated license key to unlock the official <strong>${escapeHtml(appVersion)}</strong> installer.
+              Access is exclusive to verified license holders.
+            </p>
+            <div class="dl-meta">
+              <span>Release: <strong>${escapeHtml(appVersion)}</strong></span>
+              <span>OS: <strong>Windows 10 / 11 (x64)</strong></span>
+              <span>Latest: <strong>${escapeHtml(releaseNotes)}</strong></span>
+            </div>
+          </div>
+
+          <div class="dl-gate-box">
+            <label for="downloadKeyInput">Enter Generated License Key to Unlock</label>
+            <form onsubmit="unlockDownload(event)" class="input-group">
+              <input type="text" id="downloadKeyInput" class="key-input" placeholder="WAK-XXXX-XXXX" maxlength="13" autocomplete="off" spellcheck="false" required />
+              <button type="submit" class="btn-check" id="dlUnlockBtn">Unlock</button>
+            </form>
+            <div id="downloadGateResult" class="result-box">
+              🔒 Download locked. Verify a valid generated key to reveal the direct download link.
+            </div>
+          </div>
+        </section>
+
         <div id="tweaks" class="sec-head">
           <div>
             <h2>Optimization Categories</h2>
-            <p>Organized into 8 modular sections — all defaults remain untouched until toggled.</p>
+            <p>Organized into modular sections — all defaults remain untouched until toggled.</p>
           </div>
         </div>
 
         <section class="bento-grid">
           <div class="bento-card">
-            <div class="bento-tag">01 • 20 Tweaks</div>
+            <div class="bento-tag">01 • Core</div>
             <div class="bento-title">CPU, GPU &amp; System</div>
             <div class="bento-desc">Core unparking, boost states, HAGS, MPO tuning, and NTFS metadata cleanup.</div>
           </div>
           <div class="bento-card">
-            <div class="bento-tag">02 • 20 Tweaks</div>
+            <div class="bento-tag">02 • Peripherals</div>
             <div class="bento-title">Mouse, KBD &amp; Latency</div>
             <div class="bento-desc">1:1 pointer curves, input queue depths, USB suspend removal, and MMCSS priority.</div>
           </div>
           <div class="bento-card">
-            <div class="bento-tag">03 • 20 Tweaks</div>
+            <div class="bento-tag">03 • Debloat</div>
             <div class="bento-title">Privacy &amp; Cleaners</div>
             <div class="bento-desc">Telemetry suppression, temp/prefetch/shader purges, and snappy UI transitions.</div>
           </div>
           <div class="bento-card">
-            <div class="bento-tag">04 • 20 Tweaks</div>
+            <div class="bento-tag">04 • Ping</div>
             <div class="bento-title">Networking &amp; Add-ons</div>
             <div class="bento-desc">TCP stack tuning, Nagle/P2P controls, and background launcher trimming.</div>
           </div>
           <div class="bento-card">
-            <div class="bento-tag">05 • 20 Tweaks</div>
-            <div class="bento-title">Aggressive Opt-Ins</div>
-            <div class="bento-desc">Deeper overrides guarded by full pre-change JSON snapshot backups.</div>
+            <div class="bento-tag">05 • Smart Fit</div>
+            <div class="bento-title">PC Fit &amp; Risk Detection</div>
+            <div class="bento-desc">Auto-detects RAM, CPU cores, and GPU to flag safe vs. manual overrides.</div>
           </div>
           <div class="bento-card">
-            <div class="bento-tag">06 • 20 Tweaks</div>
+            <div class="bento-tag">06 • Competitive</div>
             <div class="bento-title">Valorant</div>
             <div class="bento-desc">Vanguard-safe input, MMCSS scheduling, NIC ACK, and shader preservation.</div>
           </div>
           <div class="bento-card">
-            <div class="bento-tag">07 • 16 Tweaks</div>
+            <div class="bento-tag">07 • Engine</div>
             <div class="bento-title">Roblox</div>
             <div class="bento-desc">Frame pacing, foreground priority, raw input, and clean cache tuning.</div>
           </div>
           <div class="bento-card">
-            <div class="bento-tag">08 • 16 Tweaks</div>
+            <div class="bento-tag">08 • Stability</div>
             <div class="bento-title">FiveM</div>
             <div class="bento-desc">Executive paging, Core 0 isolation, TDR stability, and asset cache safety.</div>
           </div>
@@ -1001,12 +977,12 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
             <span class="pill-badge">Single-PC Lifetime License</span>
             <h2 style="font-size:24px;font-weight:900;margin-top:10px;color:#ffffff;">Wak Leaks</h2>
             <div class="price-big">${escapeHtml(formatPeso(KEY_PRICE))}</div>
-            <div style="font-size:12.5px;color:#e4e4e7;">One-time payment • Instant Discord delivery</div>
+            <div style="font-size:12.5px;color:#e4e4e7;">One-time payment (GCash) • Instant Discord delivery</div>
             <ul class="feat-list">
-              <li>✓ All 174 Tweaks Included</li>
-              <li>✓ Live Game Focus Profile</li>
+              <li>✓ All 1,000+ Tweaks Included</li>
+              <li>✓ Smart Recommended Selection</li>
               <li>✓ One-Click Rollback</li>
-              <li>✓ HWID Reset Support</li>
+              <li>✓ Free HWID Reset Support</li>
             </ul>
             <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" class="btn-cta btn-cta-main">
               Purchase on Discord
@@ -1016,9 +992,9 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
           <div class="safety-card">
             <h3>Privacy &amp; Key Protection</h3>
             <ul class="safety-list">
+              <li><strong>Key-Gated Downloads:</strong> Download links stay hidden until a generated key is verified.</li>
               <li><strong>Masked Admin Views:</strong> Keys and HWIDs stay masked until explicitly revealed.</li>
               <li><strong>Clean Public API:</strong> Key lookup never echoes full keys or raw hardware IDs.</li>
-              <li><strong>No-Store Headers:</strong> Sensitive routes block browser &amp; proxy caching.</li>
               <li><strong>Cloud &amp; Disk Sync:</strong> Backed by local disk plus optional Redis or Gist mirror.</li>
             </ul>
           </div>
@@ -1056,83 +1032,45 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
             box.textContent = "Could not query key status.";
           }
         }
-      </script>
 
-      <script>
-        (function initBwWaveBg() {
-          const canvas = document.getElementById("bwWaveCanvas");
-          if (!canvas) return;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
+        async function unlockDownload(e) {
+          e.preventDefault();
+          const input = document.getElementById("downloadKeyInput");
+          const box = document.getElementById("downloadGateResult");
+          const btn = document.getElementById("dlUnlockBtn");
+          const key = (input.value || "").trim().toUpperCase();
+          if (!key) return;
 
-          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          let width = 0;
-          let height = 0;
-          let dpr = Math.min(window.devicePixelRatio || 1, 2);
-          let rafId = null;
-          let t = 0;
+          btn.disabled = true;
+          btn.textContent = "Checking...";
+          box.className = "result-box";
+          box.textContent = "Verifying generated license key...";
 
-          function resize() {
-            dpr = Math.min(window.devicePixelRatio || 1, 2);
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = Math.floor(width * dpr);
-            canvas.height = Math.floor(height * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          }
-
-          function drawFrame(timeSec) {
-            ctx.clearRect(0, 0, width, height);
-            const bandCount = 9;
-            const step = 10;
-
-            for (let b = 0; b < bandCount; b++) {
-              const ratio = b / (bandCount - 1);
-              const baseY = height * (0.16 + ratio * 0.72);
-              const amp1 = 22 + ratio * 28;
-              const amp2 = 10 + (1 - ratio) * 18;
-              const freq1 = 0.0032 + b * 0.00035;
-              const freq2 = 0.0071 - b * 0.00025;
-              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
-              const speed2 = 0.92 + b * 0.05;
-
-              ctx.beginPath();
-              for (let x = -step; x <= width + step; x += step) {
-                const y =
-                  baseY +
-                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
-                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
-                if (x === -step) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              }
-
-              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
-              ctx.strokeStyle = b % 3 === 0
-                ? "rgba(255, 255, 255, " + alpha + ")"
-                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
-              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
-              ctx.stroke();
+          try {
+            const resp = await fetch("/api/download", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ key })
+            });
+            const data = await resp.json();
+            if (!data.allowed) {
+              box.className = "result-box result-warn";
+              box.textContent = "❌ " + (data.message || "Invalid or ungenerated license key.");
+            } else {
+              box.className = "result-box result-ok";
+              box.innerHTML =
+                "<div style='margin-bottom:10px;'>✅ <strong>Key Verified (" + data.version + ")</strong> — Status: " + data.status.toUpperCase() + "</div>" +
+                "<a href='" + data.download_url + "' target='_blank' rel='noopener' class='btn-cta btn-cta-main' style='width:100%;justify-content:center;'>⬇ Download Wak Leaks " + data.version + "</a>";
             }
+          } catch (_) {
+            box.className = "result-box result-warn";
+            box.textContent = "Error verifying license key. Please try again.";
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "Unlock";
           }
-
-          function tick(nowMs) {
-            t = nowMs * 0.001;
-            drawFrame(t);
-            if (!prefersReduced) {
-              rafId = requestAnimationFrame(tick);
-            }
-          }
-
-          resize();
-          window.addEventListener("resize", resize, { passive: true });
-          if (prefersReduced) {
-            drawFrame(0);
-          } else {
-            rafId = requestAnimationFrame(tick);
-          }
-        })();
+        }
       </script>
-
     </body>
     </html>
   `);
@@ -1149,7 +1087,6 @@ app.get("/faq", (req, res) => {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>FAQ — Wak Leaks</title>
-      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
         .page-hero {
@@ -1158,9 +1095,7 @@ app.get("/faq", (req, res) => {
           box-shadow: 0 0 24px rgba(255, 255, 255, 0.12);
           margin-bottom: 26px;
         }
-        .page-hero h1 {
-          font-size: 34px; font-weight: 900; letter-spacing: -0.7px; margin: 10px 0 8px;
-          }
+        .page-hero h1 { font-size: 34px; font-weight: 900; letter-spacing: -0.7px; margin: 10px 0 8px; }
         .page-hero p { color: var(--muted); font-size: 14.5px; max-width: 64ch; }
 
         .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 34px; }
@@ -1174,9 +1109,7 @@ app.get("/faq", (req, res) => {
           border-color: rgba(255, 255, 255, 0.75);
           box-shadow: 0 0 18px rgba(255, 255, 255, 0.14);
         }
-        .faq-q {
-          font-size: 16px; font-weight: 850; color: #ffffff; margin-bottom: 8px;
-          }
+        .faq-q { font-size: 16px; font-weight: 850; color: #ffffff; margin-bottom: 8px; }
         .faq-a { font-size: 13px; color: var(--muted); }
 
         @media (max-width: 820px) {
@@ -1186,7 +1119,6 @@ app.get("/faq", (req, res) => {
       </style>
     </head>
     <body>
-      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="wrap">
         ${renderNavbar("faq")}
 
@@ -1199,100 +1131,24 @@ app.get("/faq", (req, res) => {
         <section class="faq-list">
           <div class="faq-card">
             <div class="faq-q">How does the 1 Key = 1 PC HWID license work?</div>
-            <div class="faq-a">Your license key binds to your PC hardware ID on first activation. If you upgrade major hardware or switch PCs, request an HWID reset through support or Discord.</div>
+            <div class="faq-a">Your license key binds to your PC hardware ID on first activation. If you upgrade major hardware or switch PCs, request a free HWID reset through support or Discord.</div>
+          </div>
+          <div class="faq-card">
+            <div class="faq-q">How do I download the latest update?</div>
+            <div class="faq-a">Go to the Download section on the home page, paste your generated WAK-XXXX-XXXX license key, and click Unlock to access the latest build link.</div>
           </div>
           <div class="faq-card">
             <div class="faq-q">Can I revert tweaks if I want stock Windows behavior back?</div>
             <div class="faq-a">Yes. Every tweak is paired with snapshot/rollback support so you can restore previous values cleanly without reinstalling Windows.</div>
           </div>
           <div class="faq-card">
-            <div class="faq-q">Are Valorant, Roblox, and FiveM profiles included?</div>
-            <div class="faq-a">Yes. Dedicated profiles target low-latency scheduling, input responsiveness, and frame stability across Valorant, Roblox, and FiveM.</div>
-          </div>
-          <div class="faq-card">
             <div class="faq-q">How do I purchase a license key?</div>
-            <div class="faq-a">Keys are priced at ${escapeHtml(formatPeso(KEY_PRICE))} one-time. Join the official Discord server or use the Contact tab to reach support directly.</div>
+            <div class="faq-a">Lifetime keys are priced at ${escapeHtml(formatPeso(KEY_PRICE))} one-time via GCash. Join the official Discord server or use the Contact tab to reach support directly.</div>
           </div>
         </section>
 
         ${renderFooter()}
       </div>
-
-      <script>
-        (function initBwWaveBg() {
-          const canvas = document.getElementById("bwWaveCanvas");
-          if (!canvas) return;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
-
-          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          let width = 0;
-          let height = 0;
-          let dpr = Math.min(window.devicePixelRatio || 1, 2);
-          let rafId = null;
-          let t = 0;
-
-          function resize() {
-            dpr = Math.min(window.devicePixelRatio || 1, 2);
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = Math.floor(width * dpr);
-            canvas.height = Math.floor(height * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          }
-
-          function drawFrame(timeSec) {
-            ctx.clearRect(0, 0, width, height);
-            const bandCount = 9;
-            const step = 10;
-
-            for (let b = 0; b < bandCount; b++) {
-              const ratio = b / (bandCount - 1);
-              const baseY = height * (0.16 + ratio * 0.72);
-              const amp1 = 22 + ratio * 28;
-              const amp2 = 10 + (1 - ratio) * 18;
-              const freq1 = 0.0032 + b * 0.00035;
-              const freq2 = 0.0071 - b * 0.00025;
-              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
-              const speed2 = 0.92 + b * 0.05;
-
-              ctx.beginPath();
-              for (let x = -step; x <= width + step; x += step) {
-                const y =
-                  baseY +
-                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
-                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
-                if (x === -step) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              }
-
-              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
-              ctx.strokeStyle = b % 3 === 0
-                ? "rgba(255, 255, 255, " + alpha + ")"
-                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
-              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
-              ctx.stroke();
-            }
-          }
-
-          function tick(nowMs) {
-            t = nowMs * 0.001;
-            drawFrame(t);
-            if (!prefersReduced) {
-              rafId = requestAnimationFrame(tick);
-            }
-          }
-
-          resize();
-          window.addEventListener("resize", resize, { passive: true });
-          if (prefersReduced) {
-            drawFrame(0);
-          } else {
-            rafId = requestAnimationFrame(tick);
-          }
-        })();
-      </script>
-
     </body>
     </html>
   `);
@@ -1310,7 +1166,6 @@ app.get("/contact", (req, res) => {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Contact — Wak Leaks</title>
-      <link rel="icon" type="image/png" href="wak_icon.png">
       <style>
         ${getWhiteNeonStyles()}
         .page-hero {
@@ -1319,9 +1174,7 @@ app.get("/contact", (req, res) => {
           box-shadow: 0 0 24px rgba(255, 255, 255, 0.12);
           margin-bottom: 26px;
         }
-        .page-hero h1 {
-          font-size: 34px; font-weight: 900; letter-spacing: -0.7px; margin: 10px 0 8px;
-          }
+        .page-hero h1 { font-size: 34px; font-weight: 900; letter-spacing: -0.7px; margin: 10px 0 8px; }
         .page-hero p { color: var(--muted); font-size: 14.5px; max-width: 64ch; }
 
         .contact-grid {
@@ -1360,14 +1213,13 @@ app.get("/contact", (req, res) => {
       </style>
     </head>
     <body>
-      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="wrap">
         ${renderNavbar("contact")}
 
         <section class="page-hero">
           <span class="pill-badge">Support &amp; Inquiries</span>
           <h1>Contact Wak Leaks</h1>
-          <p>Need an HWID reset, key help, or custom tuning feedback? Send a note or jump straight to Discord.</p>
+          <p>Need a free HWID reset, key help, or custom tuning feedback? Send a note or jump straight to Discord.</p>
         </section>
 
         <section class="contact-grid">
@@ -1398,8 +1250,8 @@ app.get("/contact", (req, res) => {
           <div class="info-card">
             <h2>Direct Channels</h2>
             <ul class="info-list">
-              <li><strong>Community &amp; Tickets:</strong> Official Discord server for instant key delivery and HWID resets.</li>
-              <li><strong>License Model:</strong> Single-PC lifetime key (${escapeHtml(formatPeso(KEY_PRICE))}).</li>
+              <li><strong>Community &amp; Tickets:</strong> Official Discord server for instant key delivery and free HWID resets.</li>
+              <li><strong>License Model:</strong> Single-PC lifetime key (${escapeHtml(formatPeso(KEY_PRICE))} GCash only).</li>
               <li><strong>Supported Games:</strong> Competitive profiles tuned for Valorant, Roblox, and FiveM.</li>
             </ul>
             <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" class="btn-cta btn-cta-sub">
@@ -1410,82 +1262,6 @@ app.get("/contact", (req, res) => {
 
         ${renderFooter()}
       </div>
-
-      <script>
-        (function initBwWaveBg() {
-          const canvas = document.getElementById("bwWaveCanvas");
-          if (!canvas) return;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
-
-          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          let width = 0;
-          let height = 0;
-          let dpr = Math.min(window.devicePixelRatio || 1, 2);
-          let rafId = null;
-          let t = 0;
-
-          function resize() {
-            dpr = Math.min(window.devicePixelRatio || 1, 2);
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = Math.floor(width * dpr);
-            canvas.height = Math.floor(height * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          }
-
-          function drawFrame(timeSec) {
-            ctx.clearRect(0, 0, width, height);
-            const bandCount = 9;
-            const step = 10;
-
-            for (let b = 0; b < bandCount; b++) {
-              const ratio = b / (bandCount - 1);
-              const baseY = height * (0.16 + ratio * 0.72);
-              const amp1 = 22 + ratio * 28;
-              const amp2 = 10 + (1 - ratio) * 18;
-              const freq1 = 0.0032 + b * 0.00035;
-              const freq2 = 0.0071 - b * 0.00025;
-              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
-              const speed2 = 0.92 + b * 0.05;
-
-              ctx.beginPath();
-              for (let x = -step; x <= width + step; x += step) {
-                const y =
-                  baseY +
-                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
-                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
-                if (x === -step) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              }
-
-              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
-              ctx.strokeStyle = b % 3 === 0
-                ? "rgba(255, 255, 255, " + alpha + ")"
-                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
-              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
-              ctx.stroke();
-            }
-          }
-
-          function tick(nowMs) {
-            t = nowMs * 0.001;
-            drawFrame(t);
-            if (!prefersReduced) {
-              rafId = requestAnimationFrame(tick);
-            }
-          }
-
-          resize();
-          window.addEventListener("resize", resize, { passive: true });
-          if (prefersReduced) {
-            drawFrame(0);
-          } else {
-            rafId = requestAnimationFrame(tick);
-          }
-        })();
-      </script>
-
     </body>
     </html>
   `);
@@ -1532,12 +1308,47 @@ app.get("/api/key-status", (req, res) => {
   });
 });
 
+// KEY-GATED DOWNLOAD ENDPOINT (Checks if key exists in generated keys DB)
+app.post("/api/download", (req, res) => {
+  const cleanKey = String((req.body && req.body.key) || "").trim().toUpperCase();
+  if (!cleanKey) {
+    return res.status(400).json({ allowed: false, message: "Please enter your license key first." });
+  }
+
+  const db = loadDb();
+  const record = db.keys[cleanKey];
+  if (!record) {
+    appendAuditEvent("DOWNLOAD_DENIED", "Rejected ungenerated/invalid key on download gate", cleanKey);
+    return res.json({ allowed: false, message: "Invalid or ungenerated license key." });
+  }
+
+  const downloadUrl = ((db.settings && db.settings.download_url) || DEFAULT_DOWNLOAD_URL || "").trim();
+  const appVersion = ((db.settings && db.settings.app_version) || DEFAULT_APP_VERSION || "v3.0").trim();
+
+  if (!downloadUrl) {
+    return res.json({
+      allowed: false,
+      message: "Key is valid, but the download file link is currently being updated. Please check back shortly or open a ticket in Discord.",
+    });
+  }
+
+  appendAuditEvent("DOWNLOAD_UNLOCKED", `Unlocked ${appVersion} download`, cleanKey);
+  return res.json({
+    allowed: true,
+    status: record.status,
+    version: appVersion,
+    download_url: downloadUrl,
+  });
+});
+
 // Health endpoint for UptimeRobot / Render keep-alive pings
 app.get("/health", (req, res) => {
   const db = loadDb();
   res.json({
     ok: true,
     keys_count: Object.keys(db.keys).length,
+    version: (db.settings && db.settings.app_version) || DEFAULT_APP_VERSION,
+    download_configured: Boolean((db.settings && db.settings.download_url) || DEFAULT_DOWNLOAD_URL),
     storage: lastSyncStatus,
     data_dir: DATA_DIR,
   });
@@ -1645,6 +1456,9 @@ app.post("/admin/restore", requireAdmin, (req, res) => {
     const db = loadDb();
     db.keys = { ...db.keys, ...incoming.keys };
     db.hwids = { ...db.hwids, ...incoming.hwids };
+    if (incoming.settings && incoming.settings.download_url) {
+      db.settings = { ...db.settings, ...incoming.settings };
+    }
     const restMap = new Map();
     [...(db.support_messages || []), ...(incoming.support_messages || [])].forEach((m) => {
       if (m && m.id) restMap.set(m.id, m);
@@ -1660,9 +1474,31 @@ app.post("/admin/restore", requireAdmin, (req, res) => {
   res.redirect("/admin");
 });
 
-// 3. PASSWORD-PROTECTED ADMIN DASHBOARD UI (MASKED BY DEFAULT + REVEAL TOGGLE)
+// ADMIN RELEASE / DOWNLOAD CONFIGURATOR
+app.post("/admin/settings/download", requireAdmin, (req, res) => {
+  const db = loadDb();
+  const appVersion = String((req.body && req.body.app_version) || "v3.0").trim().slice(0, 32);
+  const downloadUrl = String((req.body && req.body.download_url) || "").trim().slice(0, 500);
+  const releaseNotes = String((req.body && req.body.release_notes) || "").trim().slice(0, 180);
+
+  db.settings = {
+    app_version: appVersion || "v3.0",
+    download_url: downloadUrl,
+    release_notes: releaseNotes || "Automatic PC Fit & Risk Detection + Smart Recommended Selection",
+  };
+  saveDb(db);
+  appendAuditEvent("RELEASE_UPDATED", `Updated download release to ${db.settings.app_version}`);
+  res.redirect("/admin");
+});
+
+// 3. PASSWORD-PROTECTED ADMIN DASHBOARD UI
 app.get("/admin", requireAdmin, (req, res) => {
   const db = loadDb();
+  const currentSettings = db.settings || {
+    app_version: DEFAULT_APP_VERSION,
+    download_url: DEFAULT_DOWNLOAD_URL,
+    release_notes: "Automatic PC Fit & Risk Detection + Smart Recommended Selection",
+  };
   const supportMessages = (db.support_messages || []).slice(0, 30);
   const openTicketsCount = supportMessages.filter((m) => m.status !== "resolved").length;
   const auditEvents = loadAuditLog().slice(0, 15);
@@ -1793,7 +1629,6 @@ app.get("/admin", requireAdmin, (req, res) => {
     <!DOCTYPE html>
     <html lang="en">
     <head>
-    <link rel="icon" type="image/png" href="wak_icon.png">
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <title>Wak Leaks - ADMIN</title>
@@ -1818,8 +1653,7 @@ app.get("/admin", requireAdmin, (req, res) => {
         }
         .logo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .logo-fallback { display: none; font-weight: 900; font-size: 14px; letter-spacing: 0.5px; color: #ffffff; }
-        .brand h1 { font-size: 19px; font-weight: 850; letter-spacing: -0.2px;
-          }
+        .brand h1 { font-size: 19px; font-weight: 850; letter-spacing: -0.2px; }
         .brand p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 
         .pill-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -1849,9 +1683,7 @@ app.get("/admin", requireAdmin, (req, res) => {
           background: var(--card); border: 1px solid rgba(255, 255, 255, 0.2);
         }
         .stat-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 700; }
-        .stat-value {
-          font-size: 26px; font-weight: 850; margin-top: 6px; letter-spacing: -0.4px; color: #ffffff;
-          }
+        .stat-value { font-size: 26px; font-weight: 850; margin-top: 6px; letter-spacing: -0.4px; color: #ffffff; }
         .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
         .controls-bar {
@@ -1861,7 +1693,7 @@ app.get("/admin", requireAdmin, (req, res) => {
           margin-bottom: 18px;
         }
         .gen-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-        select, input[type="text"], input[type="number"], textarea {
+        select, input[type="text"], input[type="url"], input[type="number"], textarea {
           background: #060709; border: 1px solid rgba(255, 255, 255, 0.22);
           color: #ffffff; padding: 9px 12px; border-radius: 9px; font-size: 13px; outline: none;
         }
@@ -1952,7 +1784,6 @@ app.get("/admin", requireAdmin, (req, res) => {
       </style>
     </head>
     <body>
-      <canvas id="bwWaveCanvas" aria-hidden="true"></canvas>
       <div class="container">
         <header class="topbar">
           <div class="brand">
@@ -1995,6 +1826,17 @@ app.get("/admin", requireAdmin, (req, res) => {
             <div class="stat-value">${totalKeys}</div>
             <div class="stat-sub">Storage: ${escapeHtml(lastSyncStatus)}</div>
           </div>
+        </section>
+
+        <!-- DOWNLOAD RELEASE MANAGER -->
+        <section class="audit-card" style="border-color: rgba(255,255,255,0.45);">
+          <div class="audit-title">Optimizer Release &amp; Key-Gated Download Link</div>
+          <form method="POST" action="/admin/settings/download" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <input type="text" name="app_version" value="${escapeHtml(currentSettings.app_version || "v3.0")}" placeholder="Version (e.g. v3.0)" style="width:130px;" required />
+            <input type="url" name="download_url" value="${escapeHtml(currentSettings.download_url || "")}" placeholder="Direct Download URL (Google Drive, MediaFire, GitHub Release, etc.)" style="flex:1;min-width:280px;" required />
+            <input type="text" name="release_notes" value="${escapeHtml(currentSettings.release_notes || "")}" placeholder="Short changelog highlight..." style="flex:1;min-width:220px;" />
+            <button type="submit" class="btn-primary">Save Release Link</button>
+          </form>
         </section>
 
         <section class="controls-bar">
@@ -2102,82 +1944,6 @@ app.get("/admin", requireAdmin, (req, res) => {
           });
         }
       </script>
-
-      <script>
-        (function initBwWaveBg() {
-          const canvas = document.getElementById("bwWaveCanvas");
-          if (!canvas) return;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
-
-          const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          let width = 0;
-          let height = 0;
-          let dpr = Math.min(window.devicePixelRatio || 1, 2);
-          let rafId = null;
-          let t = 0;
-
-          function resize() {
-            dpr = Math.min(window.devicePixelRatio || 1, 2);
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = Math.floor(width * dpr);
-            canvas.height = Math.floor(height * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          }
-
-          function drawFrame(timeSec) {
-            ctx.clearRect(0, 0, width, height);
-            const bandCount = 9;
-            const step = 10;
-
-            for (let b = 0; b < bandCount; b++) {
-              const ratio = b / (bandCount - 1);
-              const baseY = height * (0.16 + ratio * 0.72);
-              const amp1 = 22 + ratio * 28;
-              const amp2 = 10 + (1 - ratio) * 18;
-              const freq1 = 0.0032 + b * 0.00035;
-              const freq2 = 0.0071 - b * 0.00025;
-              const speed1 = (0.55 + b * 0.08) * (b % 2 === 0 ? 1 : -1);
-              const speed2 = 0.92 + b * 0.05;
-
-              ctx.beginPath();
-              for (let x = -step; x <= width + step; x += step) {
-                const y =
-                  baseY +
-                  Math.sin(x * freq1 + timeSec * speed1 + b * 0.75) * amp1 +
-                  Math.cos(x * freq2 - timeSec * speed2 + b * 1.1) * amp2;
-                if (x === -step) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              }
-
-              const alpha = (0.06 + (1 - Math.abs(ratio - 0.5) * 1.6) * 0.14).toFixed(3);
-              ctx.strokeStyle = b % 3 === 0
-                ? "rgba(255, 255, 255, " + alpha + ")"
-                : "rgba(228, 228, 231, " + (Number(alpha) * 0.75) + ")";
-              ctx.lineWidth = b % 2 === 0 ? 1.5 : 1.05;
-              ctx.stroke();
-            }
-          }
-
-          function tick(nowMs) {
-            t = nowMs * 0.001;
-            drawFrame(t);
-            if (!prefersReduced) {
-              rafId = requestAnimationFrame(tick);
-            }
-          }
-
-          resize();
-          window.addEventListener("resize", resize, { passive: true });
-          if (prefersReduced) {
-            drawFrame(0);
-          } else {
-            rafId = requestAnimationFrame(tick);
-          }
-        })();
-      </script>
-
     </body>
     </html>
   `);
