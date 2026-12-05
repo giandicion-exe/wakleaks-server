@@ -108,9 +108,9 @@ function normalizeDb(parsed) {
     hwids: parsed && typeof parsed.hwids === "object" && parsed.hwids !== null ? parsed.hwids : {},
     support_messages: Array.isArray(parsed && parsed.support_messages) ? parsed.support_messages : [],
     vouches: Array.isArray(parsed && parsed.vouches) && parsed.vouches.length > 0 ? parsed.vouches : [
-      { id: "v-1", user: "@buyer_one", tag: "VALORANT", quote: "Zero stutters in ranked and input feels noticeably snappier. Key worked right away.", date: "2026-11-28" },
-      { id: "v-2", user: "@buyer_two", tag: "FIVEM", quote: "Smooth FPS in heavy city zones, Discord stayed untouched, and rollback is super clean.", date: "2026-11-30" },
-      { id: "v-3", user: "@buyer_three", tag: "₱300 LIFETIME", quote: "Fast GCash deal, no BSOD issues on v2.3.8, easily worth it for daily gaming.", date: "2026-12-02" }
+      { id: "v-1", user: "@byoobitchhh", tag: "Hector", quote: "solid gpack sirr wahahaha, nakakapag record nako G! solid opti.", date: "2026-11-27" },
+      { id: "v-2", user: "@bronron4595", tag: "Carlo", quote: "solid optimizer dina nag s stutter valorant ko.", date: "2026-11-28" },
+      { id: "v-3", user: "@kramjustkidding", tag: "KRAM", quote: "solid optimizer dina nag s stutter valorant ko.", date: "2026-11-28" }
     ],
     settings: {
       download_url: String(rawSettings.download_url || DEFAULT_DOWNLOAD_URL || "").trim(),
