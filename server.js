@@ -107,6 +107,11 @@ function normalizeDb(parsed) {
     keys: parsed && typeof parsed.keys === "object" && parsed.keys !== null ? parsed.keys : {},
     hwids: parsed && typeof parsed.hwids === "object" && parsed.hwids !== null ? parsed.hwids : {},
     support_messages: Array.isArray(parsed && parsed.support_messages) ? parsed.support_messages : [],
+    vouches: Array.isArray(parsed && parsed.vouches) && parsed.vouches.length > 0 ? parsed.vouches : [
+      { id: "v-1", user: "@buyer_one", tag: "VALORANT", quote: "Zero stutters in ranked and input feels noticeably snappier. Key worked right away.", date: "2026-11-28" },
+      { id: "v-2", user: "@buyer_two", tag: "FIVEM", quote: "Smooth FPS in heavy city zones, Discord stayed untouched, and rollback is super clean.", date: "2026-11-30" },
+      { id: "v-3", user: "@buyer_three", tag: "₱300 LIFETIME", quote: "Fast GCash deal, no BSOD issues on v2.3.8, easily worth it for daily gaming.", date: "2026-12-02" }
+    ],
     settings: {
       download_url: String(rawSettings.download_url || DEFAULT_DOWNLOAD_URL || "").trim(),
       app_version: String(rawSettings.app_version || DEFAULT_APP_VERSION || "v3.0").trim(),
@@ -239,6 +244,11 @@ async function initPersistence() {
     const mergedMessages = Array.from(msgMap.values())
       .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
       .slice(0, 200);
+    const vouchMap = new Map();
+    [...(cloudDb.vouches || []), ...(localDb.vouches || [])].forEach((v) => {
+      if (v && v.id) vouchMap.set(v.id, v);
+    });
+    const mergedVouches = Array.from(vouchMap.values()).slice(0, 60);
     const mergedSettings = {
       ...(localDb.settings || {}),
       ...(cloudDb.settings || {}),
@@ -247,6 +257,7 @@ async function initPersistence() {
       keys: mergedKeys,
       hwids: mergedHwids,
       support_messages: mergedMessages,
+      vouches: mergedVouches,
       settings: mergedSettings,
     });
     writeDiskDb(memoryDb);
@@ -279,7 +290,7 @@ function saveDb(db) {
   db.updated_at = new Date().toISOString();
   memoryDb = normalizeDb(db);
   writeDiskDb(memoryDb);
-  pushCloudDb(memoryDb).catch(() => {});
+  pushCloudDb(memoryDb).catch(() => { });
 }
 
 function loadAuditLog() {
@@ -358,118 +369,109 @@ function formatPeso(amount) {
 function getWhiteNeonStyles() {
   return `
     :root {
-      --bg: #030304;
-      --surface: rgba(10, 11, 14, 0.84);
-      --card: rgba(15, 16, 20, 0.92);
-      --card-hover: rgba(22, 24, 30, 0.98);
-      --border: rgba(255, 255, 255, 0.14);
-      --border-neon: rgba(255, 255, 255, 0.78);
+      --bg: #050505;
+      --surface: #0a0a0b;
+      --card: #0e0e10;
+      --card-hover: #141417;
+      --border: rgba(255, 255, 255, 0.12);
+      --border-neon: rgba(255, 255, 255, 0.28);
       --text: #ffffff;
-      --muted: #a1a1aa;
+      --muted: #9a9a9e;
       --neon-white: #ffffff;
       --neon-soft: #e4e4e7;
       --ok: #ffffff;
       --warn: #e4e4e7;
       --err: #fda4af;
-      --neon-glow: 0 0 18px rgba(255, 255, 255, 0.34), 0 0 42px rgba(255, 255, 255, 0.12);
+      --neon-glow: none;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Inter, system-ui, -apple-system, sans-serif; }
-    html { scroll-behavior: smooth; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    html { scroll-behavior: smooth; scrollbar-width: none; -ms-overflow-style: none; }
+    html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     body {
       min-height: 100vh;
-      background:
-        radial-gradient(ellipse 80% 42% at 50% -6%, rgba(255, 255, 255, 0.14), transparent 64%),
-        radial-gradient(circle at 86% 18%, rgba(255, 255, 255, 0.07), transparent 45%),
-        radial-gradient(circle at 14% 76%, rgba(255, 255, 255, 0.06), transparent 50%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
       line-height: 1.55;
       overflow-x: hidden;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1220px; margin: 0 auto; padding: 20px 24px 56px; }
+    .wrap { max-width: 1140px; margin: 0 auto; padding: 18px 20px 56px; }
 
     .nav-shell {
-      position: sticky; top: 14px; z-index: 40;
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
-      padding: 12px 18px; border-radius: 18px;
-      background: rgba(6, 7, 9, 0.86); border: 1px solid rgba(255, 255, 255, 0.24);
-      backdrop-filter: blur(18px);
-      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.72), 0 0 20px rgba(255, 255, 255, 0.08);
-      margin-bottom: 40px;
+      position: sticky; top: 12px; z-index: 40;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
+      padding: 10px 16px; border-radius: 12px;
+      background: rgba(5, 5, 5, 0.88); border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      margin-bottom: 36px;
     }
-    .nav-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
+    .nav-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
     .nav-logo {
-      width: 38px; height: 38px; border-radius: 11px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.55);
-      box-shadow: 0 0 14px rgba(255, 255, 255, 0.22);
+      width: 32px; height: 32px; border-radius: 8px;
+      background: #111113; border: 1px solid var(--border-neon);
       display: flex; align-items: center; justify-content: center; overflow: hidden;
     }
     .nav-logo img { width: 100%; height: 100%; object-fit: cover; }
-    .brand-title { font-weight: 900; font-size: 15px; letter-spacing: 0.4px; color: #ffffff; }
+    .brand-title { font-weight: 800; font-size: 14px; letter-spacing: -0.2px; color: #ffffff; }
     .brand-sub { font-size: 11px; color: var(--muted); }
-    .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .nav-links { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .nav-btn {
-      text-decoration: none; color: #d4d4d8; font-size: 13px; font-weight: 700;
-      padding: 8px 14px; border-radius: 10px; border: 1px solid transparent;
-      transition: all 0.15s ease;
+      text-decoration: none; color: var(--muted); font-size: 12.5px; font-weight: 600;
+      padding: 7px 12px; border-radius: 8px; border: 1px solid transparent;
+      transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
     }
     .nav-btn:hover, .nav-btn.active {
       color: #ffffff;
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(255, 255, 255, 0.45);
-      box-shadow: 0 0 12px rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      border-color: var(--border);
     }
     .nav-btn.primary {
       background: #ffffff;
-      color: #030304;
+      color: #050505;
       border-color: #ffffff;
-      box-shadow: 0 0 18px rgba(255, 255, 255, 0.42);
+      font-weight: 700;
     }
-    .nav-btn.primary:hover { transform: translateY(-1px); background: #f4f4f5; }
+    .nav-btn.primary:hover { background: #e5e5e5; }
 
     .pill-badge {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 800;
-      letter-spacing: 0.5px; text-transform: uppercase;
-      color: #ffffff; background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.42);
-      box-shadow: 0 0 12px rgba(255, 255, 255, 0.12);
+      padding: 4px 10px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      color: #e4e4e7; background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
     }
     .pill-shield {
-      color: #ffffff; background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.72);
-      box-shadow: 0 0 14px rgba(255, 255, 255, 0.24);
+      color: #ffffff; background: rgba(255, 255, 255, 0.07);
+      border-color: var(--border-neon);
     }
 
     .btn-cta {
-      text-decoration: none; padding: 12px 20px; border-radius: 12px;
-      font-size: 13.5px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px;
-      border: none; cursor: pointer; transition: all 0.15s ease;
+      text-decoration: none; padding: 11px 18px; border-radius: 9px;
+      font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px;
+      border: 1px solid transparent; cursor: pointer; transition: all 0.14s ease;
     }
     .btn-cta-main {
-      background: #ffffff; color: #030304;
-      border: 1px solid #ffffff;
-      box-shadow: 0 0 22px rgba(255, 255, 255, 0.38);
+      background: #ffffff; color: #050505;
+      border-color: #ffffff;
     }
-    .btn-cta-main:hover { transform: translateY(-1px); background: #f4f4f5; box-shadow: 0 0 28px rgba(255, 255, 255, 0.55); }
+    .btn-cta-main:hover { background: #e5e5e5; }
     .btn-cta-sub {
-      background: rgba(255, 255, 255, 0.04); color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.32);
+      background: transparent; color: #ffffff;
+      border-color: var(--border-neon);
     }
     .btn-cta-sub:hover {
-      border-color: #ffffff; background: rgba(255, 255, 255, 0.1);
-      box-shadow: 0 0 16px rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06); border-color: #ffffff;
     }
 
     .footer {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 18px 22px; border-radius: 16px;
-      background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.22);
-      box-shadow: 0 0 18px rgba(255, 255, 255, 0.06);
-      font-size: 12.5px; color: var(--muted);
+      padding: 18px 20px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      font-size: 12px; color: var(--muted);
     }
-    .footer a { color: #e4e4e7; text-decoration: none; font-weight: 700; margin-left: 14px; }
+    .footer a { color: var(--muted); text-decoration: none; font-weight: 600; margin-left: 16px; }
     .footer a:hover { color: #ffffff; }
 
     @media (max-width: 600px) {
@@ -494,6 +496,7 @@ function renderNavbar(activeTab = "home") {
         <a href="/" class="nav-btn ${activeTab === "home" ? "active" : ""}">Home</a>
         <a href="/#download" class="nav-btn">Download</a>
         <a href="/#tweaks" class="nav-btn">Tweaks</a>
+        <a href="/#vouches" class="nav-btn">Vouches</a>
         <a href="/faq" class="nav-btn ${activeTab === "faq" ? "active" : ""}">FAQ</a>
         <a href="/contact" class="nav-btn ${activeTab === "contact" ? "active" : ""}">Contact</a>
         <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" class="nav-btn">Discord</a>
@@ -510,6 +513,7 @@ function renderFooter() {
       <div>
         <a href="/">Home</a>
         <a href="/#download">Download</a>
+        <a href="/#vouches">Vouches</a>
         <a href="/faq">FAQ</a>
         <a href="/contact">Contact</a>
         <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener">Discord</a>
@@ -658,8 +662,7 @@ app.get("/admin/logout", (req, res) => {
 });
 
 // =====================================================================
-// 1. PUBLIC STOREFRONT / LANDING PAGE (WHITE NEON & BLACK + DOWNLOAD GATE)
-// =====================================================================
+// 1. PUBLIC STOREFRONT / LANDING PAGE (EXMTWEAKS-STYLE STRUCTURE — STRICTLY BLACK & WHITE + LIVE WAVES + ANIMATIONS + ANTI-INSPECT)
 app.get(["/", "/en-us", "/en-us/"], (req, res) => {
   const db = loadDb();
   const keysList = Object.values(db.keys);
@@ -671,364 +674,1052 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
     <!DOCTYPE html>
     <html lang="en">
     <head>
+      <link rel="icon" type="image/png" href="/wak_logo.png" />
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>Official Wak Leaks</title>
+      <title>Wak Leaks Official</title>
       <style>
-        ${getWhiteNeonStyles()}
+        :root {
+          --bg: #000000;
+          --surface: rgba(9, 9, 11, 0.84);
+          --card: rgba(12, 12, 14, 0.88);
+          --card-2: rgba(20, 20, 24, 0.94);
+          --border: rgba(255, 255, 255, 0.12);
+          --border-strong: rgba(255, 255, 255, 0.28);
+          --text: #ffffff;
+          --muted: #8e8e93;
+          --subtext: #b4b4bb;
+        }
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+          font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+          -webkit-user-select: none;
+          -moz-user-select: none;
+          -ms-user-select: none;
+          user-select: none;
+          -webkit-user-drag: none;
+        }
+        html {
+          scroll-behavior: smooth;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+        }
+        html::-webkit-scrollbar,
+        body::-webkit-scrollbar,
+        *::-webkit-scrollbar {
+          display: none !important;
+          width: 0 !important;
+          height: 0 !important;
+          background: transparent !important;
+        }
+        body {
+          background: var(--bg);
+          color: var(--text);
+          line-height: 1.55;
+          -webkit-font-smoothing: antialiased;
+          overflow-x: hidden;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+        }
+        a { color: inherit; text-decoration: none; }
+        .container { max-width: 1120px; margin: 0 auto; padding: 0 22px; position: relative; z-index: 2; }
 
+        /* LIVE ABSTRACT BLACK & WHITE WAVE CANVAS */
+        #waveCanvas {
+          position: fixed;
+          inset: 0;
+          width: 100vw;
+          height: 100vh;
+          z-index: 0;
+          pointer-events: none;
+          opacity: 0.72;
+        }
+        .bg-vignette {
+          position: fixed;
+          inset: 0;
+          z-index: 1;
+          pointer-events: none;
+          background:
+            radial-gradient(ellipse 75% 42% at 50% 0%, rgba(255, 255, 255, 0.09), transparent 72%),
+            radial-gradient(circle at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.78) 100%);
+        }
+
+        /* KEYFRAMES & SCROLL ANIMATIONS */
+        @keyframes heroRise {
+          0% { opacity: 0; transform: translateY(24px) scale(0.985); filter: blur(4px); }
+          100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        }
+        @keyframes floatSlow {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-6px); }
+        }
+        @keyframes pulseDot {
+          0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7); }
+          50% { transform: scale(1.25); opacity: 0.75; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); }
+        }
+        @keyframes sheenSweep {
+          0% { transform: translateX(-140%) skewX(-18deg); }
+          100% { transform: translateX(260%) skewX(-18deg); }
+        }
+        @keyframes barWaveSlide {
+          0% { transform: translateX(-120%); }
+          100% { transform: translateX(220%); }
+        }
+        @keyframes marqueeScroll {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-50%); }
+        }
+
+        .anim-hero-1 { animation: heroRise 0.75s cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .anim-hero-2 { animation: heroRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both; }
+        .anim-hero-3 { animation: heroRise 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both; }
+        .anim-hero-4 { animation: heroRise 1s cubic-bezier(0.16, 1, 0.3, 1) 0.26s both, floatSlow 6.5s ease-in-out 1.2s infinite; }
+
+        .reveal {
+          opacity: 0;
+          transform: translateY(24px);
+          transition: opacity 0.68s cubic-bezier(0.16, 1, 0.3, 1), transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
+          will-change: opacity, transform;
+        }
+        .reveal.in-view {
+          opacity: 1;
+          transform: translateY(0);
+        }
+
+        /* TOP STICKY MINIMAL NAVBAR */
+        .header {
+          position: sticky; top: 0; z-index: 50;
+          background: rgba(0, 0, 0, 0.80);
+          backdrop-filter: blur(14px);
+          border-bottom: 1px solid var(--border);
+          transition: background 0.2s ease;
+        }
+        .header-inner {
+          max-width: 1120px; margin: 0 auto; padding: 14px 22px;
+          display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
+        }
+        .brand { justify-self: start; display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; letter-spacing: -0.02em; transition: transform 0.2s ease; }
+        .brand:hover { transform: translateX(2px); }
+        .brand-icon {
+          width: 30px; height: 30px; border-radius: 8px;
+          background: #111113; border: 1px solid var(--border-strong);
+          display: flex; align-items: center; justify-content: center; overflow: hidden;
+        }
+        .brand-icon img { width: 100%; height: 100%; object-fit: cover; }
+        .nav-center { justify-self: center; display: flex; align-items: center; gap: 22px; font-size: 13px; font-weight: 500; color: var(--muted); }
+        .nav-center a { position: relative; transition: color 0.18s ease; }
+        .nav-center a::after {
+          content: ""; position: absolute; left: 0; bottom: -4px; width: 0%; height: 1px;
+          background: #ffffff; transition: width 0.22s ease;
+        }
+        .nav-center a:hover { color: #ffffff; }
+        .nav-center a:hover::after { width: 100%; }
+        .nav-right { justify-self: end; display: flex; align-items: center; gap: 8px; }
+
+        .btn {
+          position: relative; overflow: hidden;
+          display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+          padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 650;
+          cursor: pointer; border: 1px solid transparent;
+          transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+        }
+        .btn:hover { transform: translateY(-2px); }
+        .btn:active { transform: translateY(0) scale(0.98); }
+        .btn-white { background: #ffffff; color: #000000; border-color: #ffffff; box-shadow: 0 0 0 rgba(255,255,255,0); }
+        .btn-white::before {
+          content: ""; position: absolute; top: 0; left: 0; width: 45%; height: 100%;
+          background: linear-gradient(90deg, transparent, rgba(0,0,0,0.14), transparent);
+          transform: translateX(-160%) skewX(-18deg);
+        }
+        .btn-white:hover { background: #f4f4f5; box-shadow: 0 8px 24px rgba(255, 255, 255, 0.16); }
+        .btn-white:hover::before { animation: sheenSweep 0.75s ease forwards; }
+        .btn-outline { background: rgba(255, 255, 255, 0.03); color: #ffffff; border-color: var(--border-strong); }
+        .btn-outline:hover { background: rgba(255, 255, 255, 0.09); border-color: #ffffff; }
+        .btn-lg { padding: 13px 24px; font-size: 14px; border-radius: 10px; }
+
+        /* CENTERED HERO */
         .hero {
-          display: grid; grid-template-columns: 1.32fr 0.92fr; gap: 24px; align-items: stretch;
-          margin-bottom: 44px;
+          padding: 76px 0 54px;
+          text-align: center;
+          position: relative;
         }
-        .hero-panel, .checker-panel {
-          padding: 32px; border-radius: 24px;
-          background: var(--card); border: 1px solid rgba(255, 255, 255, 0.28);
-          box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), 0 0 24px rgba(255, 255, 255, 0.08);
-          backdrop-filter: blur(16px); position: relative;
+        .eyebrow {
+          display: inline-flex; align-items: center; gap: 8px;
+          padding: 5px 12px; border-radius: 999px;
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid var(--border-strong);
+          font-size: 11.5px; font-weight: 600; color: #e4e4e7;
+          margin-bottom: 22px;
         }
-        .hero-panel::before {
-          content: ""; position: absolute; inset: 0; border-radius: 24px; pointer-events: none;
-          background: radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.10), transparent 55%);
-        }
-        .badge-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+        .eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: #ffffff; animation: pulseDot 2.2s infinite; }
         .hero h1 {
-          font-size: 42px; font-weight: 900; letter-spacing: -1px; line-height: 1.08;
-          margin-bottom: 14px;
+          font-size: clamp(38px, 6vw, 66px);
+          font-weight: 900;
+          letter-spacing: -0.04em;
+          line-height: 1.03;
+          max-width: 16ch;
+          margin: 0 auto 18px;
+          background: linear-gradient(180deg, #ffffff 35%, #8e8e93 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
         }
-        .grad-text { color: #ffffff; }
-        .hero p { color: var(--muted); font-size: 15px; max-width: 58ch; margin-bottom: 24px; }
-        .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 26px; }
-
-        .hero-metrics {
-          display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
-          padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.16);
+        .hero p.lead {
+          font-size: 16px;
+          color: var(--muted);
+          max-width: 54ch;
+          margin: 0 auto 30px;
+          line-height: 1.6;
         }
-        .metric-box .m-val { font-size: 19px; font-weight: 900; color: #ffffff; }
-        .metric-box .m-lbl { font-size: 11.5px; color: var(--muted); }
-
-        .checker-panel { display: flex; flex-direction: column; justify-content: space-between; }
-        .checker-panel h2 { font-size: 19px; font-weight: 850; margin-bottom: 6px; }
-        .checker-panel p { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
-        .input-group { display: flex; gap: 8px; margin-bottom: 14px; }
-        .key-input {
-          flex: 1; background: #060709; border: 1px solid rgba(255, 255, 255, 0.24);
-          color: #ffffff; padding: 12px 14px; border-radius: 11px;
-          font-family: 'Consolas', monospace; font-size: 14px; font-weight: 800;
-          text-transform: uppercase; letter-spacing: 1.6px; outline: none;
-        }
-        .key-input:focus { border-color: #ffffff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.26); }
-        .btn-check {
-          background: #ffffff; color: #030304; border: 1px solid #ffffff; border-radius: 11px;
-          padding: 0 18px; font-weight: 900; font-size: 13px; cursor: pointer;
-          box-shadow: 0 0 14px rgba(255, 255, 255, 0.3);
-        }
-        .btn-check:hover { background: #f4f4f5; }
-        .result-box {
-          padding: 14px; border-radius: 12px; font-size: 12.5px;
-          background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.16);
-          color: var(--muted); min-height: 68px;
-        }
-        .result-ok {
-          color: #ffffff; border-color: rgba(255, 255, 255, 0.75);
-          background: rgba(255, 255, 255, 0.10); box-shadow: 0 0 16px rgba(255, 255, 255, 0.18);
-        }
-        .result-warn {
-          color: #f4f4f5; border-color: rgba(255, 255, 255, 0.45);
-          background: rgba(255, 255, 255, 0.06);
-        }
-        .checker-foot {
-          margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.14);
-          font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between;
+        .hero-ctas {
+          display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap;
+          margin-bottom: 48px;
         }
 
-        /* DOWNLOAD GATE SECTION */
-        .download-section {
-          padding: 30px; border-radius: 24px;
-          background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(10, 11, 14, 0.96));
-          border: 1px solid rgba(255, 255, 255, 0.65);
-          box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), 0 0 26px rgba(255, 255, 255, 0.14);
-          margin-bottom: 42px;
-          display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 24px; align-items: center;
+        /* APP WINDOW SHOWCASE MOCKUP */
+        .app-showcase {
+          max-width: 920px; margin: 0 auto;
+          border-radius: 16px;
+          background: var(--surface);
+          backdrop-filter: blur(16px);
+          border: 1px solid var(--border-strong);
+          overflow: hidden;
+          text-align: left;
+          box-shadow: 0 30px 90px rgba(0, 0, 0, 0.9);
+          transition: border-color 0.25s ease, box-shadow 0.25s ease;
         }
-        .dl-info h2 { font-size: 26px; font-weight: 900; margin: 10px 0 8px; letter-spacing: -0.5px; }
-        .dl-info p { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; max-width: 54ch; }
-        .dl-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #e4e4e7; }
-        .dl-meta span {
-          padding: 5px 10px; border-radius: 8px;
-          background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.18);
+        .app-showcase:hover {
+          border-color: rgba(255, 255, 255, 0.48);
+          box-shadow: 0 36px 100px rgba(0, 0, 0, 0.95), 0 0 35px rgba(255, 255, 255, 0.07);
         }
-        .dl-gate-box {
-          padding: 22px; border-radius: 18px;
-          background: rgba(6, 7, 9, 0.9); border: 1px solid rgba(255, 255, 255, 0.25);
+        .app-titlebar {
+          display: flex; align-items: center; justify-content: space-between;
+          padding: 11px 16px;
+          background: rgba(13, 13, 16, 0.92);
+          border-bottom: 1px solid var(--border);
+          font-size: 11.5px; color: var(--muted);
         }
-        .dl-gate-box label {
-          display: block; font-size: 11.5px; font-weight: 800; text-transform: uppercase;
-          letter-spacing: 0.7px; color: #e4e4e7; margin-bottom: 8px;
+        .dots { display: flex; gap: 6px; }
+        .dots span { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,0.22); }
+        .app-body { display: grid; grid-template-columns: 210px 1fr; }
+        .app-sidebar {
+          padding: 16px; border-right: 1px solid var(--border);
+          background: rgba(7, 7, 9, 0.85); display: flex; flex-direction: column; gap: 6px;
         }
-        .dl-unlocked-card {
-          margin-top: 12px; padding: 14px; border-radius: 12px;
-          background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.75);
-          box-shadow: 0 0 18px rgba(255, 255, 255, 0.2);
-          display: flex; flex-direction: column; gap: 10px;
+        .side-item {
+          padding: 8px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--muted);
+          display: flex; justify-content: space-between; align-items: center;
+          transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+        }
+        .side-item:hover { background: rgba(255,255,255,0.05); color: #ffffff; transform: translateX(3px); }
+        .side-item.active { background: #ffffff; color: #000000; font-weight: 750; }
+        .app-main { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+        .app-stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .app-mini-card {
+          padding: 13px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
+          transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .app-mini-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+        .app-mini-card .lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        .app-mini-card .val { font-size: 18px; font-weight: 850; margin-top: 4px; color: #ffffff; }
+        .tweak-preview-list { display: flex; flex-direction: column; gap: 8px; }
+        .tweak-row {
+          display: flex; justify-content: space-between; align-items: center;
+          padding: 10px 13px; border-radius: 9px; background: var(--card); border: 1px solid var(--border);
+          font-size: 12.5px;
+          transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+        }
+        .tweak-row:hover { transform: translateX(4px); border-color: var(--border-strong); background: var(--card-2); }
+        .toggle-pill {
+          padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+          background: #ffffff; color: #000000;
         }
 
-        .sec-head {
-          display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 10px;
-          margin: 34px 0 18px;
+        /* SMOOTH INFINITE PLATFORM MARQUEE STRIP */
+        .trust-strip {
+          position: relative;
+          border-top: 1px solid var(--border);
+          border-bottom: 1px solid var(--border);
+          padding: 18px 0;
+          margin: 26px 0 64px;
+          overflow: hidden;
+          background: rgba(9, 9, 11, 0.72);
+          backdrop-filter: blur(10px);
+          -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+          mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
         }
-        .sec-head h2 { font-size: 24px; font-weight: 900; letter-spacing: -0.4px; }
-        .sec-head p { font-size: 13px; color: var(--muted); }
-
-        .bento-grid {
-          display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
-          margin-bottom: 36px;
+        .marquee-track {
+          display: flex;
+          width: max-content;
+          will-change: transform;
+          animation: marqueeScroll 22s linear infinite;
         }
-        .bento-card {
-          padding: 20px; border-radius: 18px;
-          background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.18);
-          transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+        .trust-strip:hover .marquee-track { animation-duration: 36s; }
+        .marquee-group {
+          display: flex;
+          align-items: center;
+          gap: 44px;
+          padding-right: 44px;
+          font-size: 12px;
+          font-weight: 700;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: #e4e4e7;
         }
-        .bento-card:hover {
-          transform: translateY(-3px);
-          border-color: rgba(255, 255, 255, 0.75);
-          background: var(--card-hover);
-          box-shadow: 0 0 20px rgba(255, 255, 255, 0.14);
+        .marquee-group span {
+          display: inline-flex; align-items: center; gap: 44px;
+          transition: color 0.2s ease, transform 0.2s ease;
         }
-        .bento-tag {
-          font-size: 10.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;
+        .marquee-group span::after {
+          content: "•";
+          color: rgba(255, 255, 255, 0.35);
+          font-size: 12px;
+        }
+        .marquee-group span:hover {
           color: #ffffff;
-          margin-bottom: 8px;
+          transform: translateY(-1px);
         }
-        .bento-title { font-size: 16px; font-weight: 850; margin-bottom: 6px; color: #ffffff; }
-        .bento-desc { font-size: 12.5px; color: var(--muted); }
 
-        .tier-grid {
-          display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 20px; align-items: stretch;
-          margin-bottom: 36px;
+        /* SECTION HEADERS */
+        .section { padding: 48px 0; }
+        .sec-center { text-align: center; max-width: 58ch; margin: 0 auto 38px; }
+        .sec-kicker {
+          font-size: 11px; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase;
+          color: var(--muted); margin-bottom: 8px; display: block;
         }
-        .tier-card, .safety-card {
-          padding: 28px; border-radius: 22px;
-          background: var(--card); border: 1px solid rgba(255, 255, 255, 0.24);
+        .sec-center h2 {
+          font-size: clamp(26px, 3.8vw, 38px); font-weight: 900; letter-spacing: -0.03em; line-height: 1.12;
+          margin-bottom: 10px;
         }
-        .tier-card {
-          background: linear-gradient(150deg, rgba(255, 255, 255, 0.12), rgba(10, 11, 14, 0.96));
-          border-color: rgba(255, 255, 255, 0.72);
-          box-shadow: 0 0 26px rgba(255, 255, 255, 0.14);
-        }
-        .price-big {
-          font-size: 36px; font-weight: 950; color: #ffffff; letter-spacing: -0.6px; margin: 8px 0 4px;
-        }
-        .feat-list {
-          list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
-          margin: 18px 0 22px; font-size: 13px; color: #f4f4f5;
-        }
-        .safety-card h3 { font-size: 17px; font-weight: 850; margin-bottom: 10px; color: #ffffff; }
-        .safety-list { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted); }
-        .safety-list strong { color: #ffffff; }
+        .sec-center p { font-size: 14.5px; color: var(--muted); }
 
-        @media (max-width: 980px) {
-          .hero, .tier-grid, .download-section { grid-template-columns: 1fr; }
-          .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        /* 3-COLUMN FEATURE GRID */
+        .feat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+        .feat-card {
+          padding: 24px; border-radius: 14px;
+          background: var(--surface); backdrop-filter: blur(12px);
+          border: 1px solid var(--border);
+          transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease, background 0.24s ease, box-shadow 0.24s ease;
         }
-        @media (max-width: 600px) {
-          .hero h1 { font-size: 31px; }
-          .bento-grid, .feat-list, .hero-metrics { grid-template-columns: 1fr; }
+        .feat-card:hover {
+          transform: translateY(-5px);
+          border-color: var(--border-strong);
+          background: var(--card-2);
+          box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+        }
+        .feat-num {
+          font-family: 'Consolas', monospace; font-size: 11px; font-weight: 700;
+          color: var(--muted); margin-bottom: 12px; transition: color 0.2s ease;
+        }
+        .feat-card:hover .feat-num { color: #ffffff; }
+        .feat-card h3 { font-size: 16px; font-weight: 800; margin-bottom: 7px; color: #ffffff; }
+        .feat-card p { font-size: 13px; color: var(--muted); line-height: 1.55; }
+
+        /* BENCHMARK / PERFORMANCE COMPARISON + ANIMATED GAIN BARS */
+        .bench-box {
+          border-radius: 16px; background: var(--surface); backdrop-filter: blur(14px);
+          border: 1px solid var(--border-strong);
+          padding: 32px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 32px; align-items: center;
+          transition: border-color 0.25s ease;
+        }
+        .bench-box:hover { border-color: rgba(255, 255, 255, 0.45); }
+        .bench-bars { display: flex; flex-direction: column; gap: 20px; }
+        .bar-group .bar-head {
+          display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; margin-bottom: 7px;
+        }
+        .gain-pill {
+          font-family: 'Consolas', monospace;
+          padding: 1px 7px; border-radius: 5px;
+          background: rgba(255, 255, 255, 0.12); color: #ffffff;
+        }
+        .bar-track {
+          position: relative;
+          height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-bottom: 6px;
+        }
+        .bar-fill-white {
+          position: relative;
+          height: 100%; background: #ffffff; border-radius: 999px;
+          width: 0%; overflow: hidden;
+          transition: width 1.25s cubic-bezier(0.16, 1, 0.3, 1);
+          box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+        }
+        .bar-fill-white::after {
+          content: "";
+          position: absolute; top: 0; left: 0; width: 45%; height: 100%;
+          background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.7), transparent);
+          animation: barWaveSlide 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+        .bar-fill-dim {
+          position: relative;
+          height: 100%; background: #52525b; border-radius: 999px;
+          width: 0%; overflow: hidden;
+          transition: width 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+        }
+        .bar-fill-dim::after {
+          content: "";
+          position: absolute; top: 0; left: 0; width: 40%; height: 100%;
+          background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+          animation: barWaveSlide 3s linear infinite;
+        }
+
+        /* PORTAL TOOLS: DOWNLOAD GATE + LICENSE LOOKUP */
+        .portal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .portal-card {
+          padding: 28px; border-radius: 14px;
+          background: var(--surface); backdrop-filter: blur(12px);
+          border: 1px solid var(--border-strong);
+          display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+          transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease;
+        }
+        .portal-card:hover { transform: translateY(-4px); border-color: #ffffff; }
+        .portal-card h3 { font-size: 19px; font-weight: 850; letter-spacing: -0.02em; }
+        .portal-card p { font-size: 13px; color: var(--muted); }
+        .key-form { display: flex; gap: 8px; }
+        .key-input {
+          flex: 1; background: rgba(0, 0, 0, 0.75); border: 1px solid var(--border-strong);
+          color: #ffffff; padding: 11px 13px; border-radius: 9px;
+          font-family: 'Consolas', monospace; font-size: 13.5px; font-weight: 750;
+          text-transform: uppercase; letter-spacing: 1.5px; outline: none;
+          transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .key-input:focus { border-color: #ffffff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14); }
+        .status-box {
+          padding: 13px 14px; border-radius: 10px; font-size: 12.5px;
+          background: rgba(5, 5, 7, 0.85); border: 1px solid var(--border); color: var(--muted);
+          min-height: 54px; transition: border-color 0.2s ease, background 0.2s ease;
+        }
+        .status-ok { border-color: #ffffff; color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+        .status-warn { border-color: rgba(255, 255, 255, 0.35); color: #e4e4e7; }
+
+        /* VOUCHES GRID */
+        .vouch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+        .vouch-card {
+          padding: 22px; border-radius: 14px;
+          background: var(--surface); backdrop-filter: blur(12px);
+          border: 1px solid var(--border);
+          display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+          transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease, background 0.24s ease;
+        }
+        .vouch-card:hover { transform: translateY(-4px); border-color: var(--border-strong); background: var(--card-2); }
+        .vouch-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .vouch-user { font-family: 'Consolas', monospace; font-size: 12.5px; font-weight: 800; color: #ffffff; }
+        .vouch-tag {
+          font-size: 10px; font-weight: 750; letter-spacing: 0.06em;
+          padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border-strong); color: #d4d4d8;
+        }
+        .vouch-quote { font-size: 13px; color: #e4e4e7; line-height: 1.55; }
+        .vouch-foot { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+
+        /* CENTERED PRICING SPOTLIGHT */
+        .pricing-wrap { max-width: 520px; margin: 0 auto; }
+        .price-card {
+          padding: 34px; border-radius: 16px;
+          background: var(--surface); backdrop-filter: blur(16px);
+          border: 1px solid #ffffff;
+          text-align: center;
+          box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+          transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+        }
+        .price-card:hover {
+          transform: translateY(-5px);
+          box-shadow: 0 28px 75px rgba(0, 0, 0, 0.85), 0 0 36px rgba(255, 255, 255, 0.14);
+        }
+        .price-amount { font-size: 46px; font-weight: 950; letter-spacing: -0.04em; margin: 12px 0 4px; }
+        .price-sub { font-size: 13px; color: var(--muted); margin-bottom: 22px; }
+        .price-list {
+          list-style: none; text-align: left; display: flex; flex-direction: column; gap: 10px;
+          padding: 18px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+          margin-bottom: 22px; font-size: 13.5px; color: #e4e4e7;
+        }
+
+        /* INLINE FAQ ACCORDION */
+        .faq-stack { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+        details.faq-item {
+          border-radius: 12px; background: var(--surface); backdrop-filter: blur(12px);
+          border: 1px solid var(--border); padding: 16px 20px;
+          transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+        details.faq-item:hover { border-color: var(--border-strong); transform: translateX(3px); }
+        details.faq-item[open] { border-color: #ffffff; }
+        details.faq-item summary {
+          font-size: 14px; font-weight: 750; cursor: pointer; list-style: none;
+          display: flex; justify-content: space-between; align-items: center;
+        }
+        details.faq-item summary::-webkit-details-marker { display: none; }
+        details.faq-item summary span { transition: transform 0.22s ease; display: inline-block; font-size: 16px; }
+        details.faq-item[open] summary span { transform: rotate(45deg); }
+        details.faq-item p { margin-top: 10px; font-size: 13px; color: var(--muted); line-height: 1.6; animation: heroRise 0.28s ease both; }
+
+        /* FOOTER */
+        .site-footer {
+          border-top: 1px solid var(--border);
+          margin-top: 64px;
+          padding: 28px 0 42px;
+          font-size: 12.5px; color: var(--muted);
+          background: rgba(0, 0, 0, 0.72);
+          backdrop-filter: blur(12px);
+          position: relative; z-index: 2;
+        }
+        .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; }
+        .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+        .footer-links a:hover { color: #ffffff; }
+
+        @media (max-width: 900px) {
+          .header-inner { display: flex; justify-content: space-between; }
+          .nav-center { display: none; }
+          .app-body { grid-template-columns: 1fr; }
+          .app-sidebar { display: none; }
+          .feat-grid, .vouch-grid, .portal-grid, .bench-box { grid-template-columns: 1fr; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { animation: none !important; transition: none !important; }
+          .reveal, .bar-fill-white, .bar-fill-dim { opacity: 1 !important; transform: none !important; }
         }
       </style>
     </head>
-    <body>
-      <div class="wrap">
-        ${renderNavbar("home")}
+    <body oncontextmenu="return false;" oncopy="return false;" oncut="return false;">
+      <!-- LIVE ABSTRACT BLACK & WHITE WAVE BACKGROUND -->
+      <canvas id="waveCanvas" aria-hidden="true"></canvas>
+      <div class="bg-vignette" aria-hidden="true"></div>
 
+      <!-- STICKY MINIMAL HEADER -->
+      <header class="header">
+        <div class="header-inner">
+          <a href="/" class="brand">
+            <div class="brand-icon">
+              <img src="/wak_logo.png" alt="WAK" onerror="this.style.display='none'" />
+            </div>
+            <span>Wak Leaks</span>
+          </a>
+
+          <nav class="nav-center">
+            <a href="#features">Features</a>
+            <a href="#benchmarks">Performance</a>
+            <a href="#download">Download</a>
+            <a href="#vouches">Vouches</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#faq">FAQ</a>
+            <a href="/contact">Contact</a>
+          </nav>
+
+          <div class="nav-right">
+            <a href="/admin" class="btn btn-white">Admin</a>
+          </div>
+        </div>
+      </header>
+
+      <main class="container">
+        <!-- CENTERED HERO -->
         <section class="hero">
-          <div class="hero-panel">
-            <div class="badge-row">
-              <span class="pill-badge">${escapeHtml(appVersion)} • 185+ Tweaks</span>
-              <span class="pill-badge pill-shield">dos &amp; wak</span>
-            </div>
-            <h1><span class="grad-text">Peak FPS.</span><br/>Zero Compromise.</h1>
-            <p>
-              Precision Windows system and competitive game tuning built for Valorant, Roblox, and FiveM.
-              Now featuring Automatic PC Fit &amp; Risk Detection, Smart Recommended presets, and instant rollback.
-            </p>
-            <div class="hero-actions">
-              <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" class="btn-cta btn-cta-main">
-                Get License (${escapeHtml(formatPeso(KEY_PRICE))})
-              </a>
-              <a href="#download" class="btn-cta btn-cta-sub">Download ${escapeHtml(appVersion)}</a>
-              <a href="#tweaks" class="btn-cta btn-cta-sub">View Categories</a>
-            </div>
-            <div class="hero-metrics">
-              <div class="metric-box">
-                <div class="m-val">185+</div>
-                <div class="m-lbl">Curated Tweaks</div>
-              </div>
-              <div class="metric-box">
-                <div class="m-val">1-Click</div>
-                <div class="m-lbl">Smart Recommended</div>
-              </div>
-              <div class="metric-box">
-                <div class="m-val">${availableCount}</div>
-                <div class="m-lbl">Keys Ready</div>
-              </div>
-            </div>
+          <div class="eyebrow anim-hero-1">
+            <span class="eyebrow-dot"></span>
+            <span>${escapeHtml(appVersion)} • 185+ Windows &amp; Game Tweaks • ${availableCount} Keys Ready</span>
+          </div>
+          <h1 class="anim-hero-2">Unlock Maximum FPS &amp; Lowest Latency.</h1>
+          <p class="lead anim-hero-3">
+            Precision Windows optimization utility engineered for Valorant, Roblox, and FiveM.
+            Smart PC fit detection, zero background bloat, and instant 1-click rollback.
+          </p>
+          <div class="hero-ctas anim-hero-3">
+            <a href="#pricing" class="btn btn-white btn-lg">Get Lifetime Access — ${escapeHtml(formatPeso(KEY_PRICE))}</a>
+            <a href="#download" class="btn btn-outline btn-lg">Download Client (${escapeHtml(appVersion)})</a>
           </div>
 
-          <div class="checker-panel">
-            <div>
-              <h2>License Lookup</h2>
-              <p>Check key availability or PC binding without exposing raw HWIDs.</p>
-              <form onsubmit="checkKeyPublic(event)" class="input-group">
-                <input type="text" id="publicKeyInput" class="key-input" placeholder="WAK-XXXX-XXXX" maxlength="13" autocomplete="off" spellcheck="false" required />
-                <button type="submit" class="btn-check">Verify</button>
-              </form>
-              <div id="publicKeyResult" class="result-box">
-                Enter a license key to check whether it is unused or bound to a PC.
+          <!-- SLEEK MONOCHROME APP PREVIEW -->
+          <div class="app-showcase anim-hero-4">
+            <div class="app-titlebar">
+              <div class="dots"><span></span><span></span><span></span></div>
+              <span>Wak Leaks Optimizer ${escapeHtml(appVersion)} dos amp; wak</span>
+              <span>Strictly No Key Sharing</span>
+            </div>
+            <div class="app-body">
+              <div class="app-sidebar">
+                <div class="side-item active"><span>Smart Recommended</span><span>ON</span></div>
+                <div class="side-item"><span>CPU &amp; GPU Core</span><span></span></div>
+                <div class="side-item"><span>Input &amp; Peripherals</span><span></span></div>
+                <div class="side-item"><span>Network &amp; Ping</span><span></span></div>
+                <div class="side-item"><span>Valorant / Roblox / FiveM</span><span></span></div>
+                <div class="side-item"><span>Rollback Snapshots</span><span>SAFE</span></div>
               </div>
-            </div>
-            <div class="checker-foot">
-              <span>1 Key = 1 PC</span>
-              <span>Strictly no sharing of keys</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- KEY-GATED CLIENT DOWNLOAD SECTION -->
-        <section id="download" class="download-section">
-          <div class="dl-info">
-            <span class="pill-badge pill-shield">Verified Customer Download • ${escapeHtml(appVersion)}</span>
-            <h2>Download Wak Leaks Optimizer</h2>
-            <p>
-              Enter your valid generated license key to unlock the official <strong>${escapeHtml(appVersion)}</strong> installer.
-              Access is exclusive to verified license holders.
-            </p>
-            <div class="dl-meta">
-              <span>Release: <strong>${escapeHtml(appVersion)}</strong></span>
-              <span>OS: <strong>Windows 10 / 11 (x64)</strong></span>
-              <span>Latest: <strong>${escapeHtml(releaseNotes)}</strong></span>
-            </div>
-          </div>
-
-          <div class="dl-gate-box">
-            <label for="downloadKeyInput">Enter Generated License Key to Unlock</label>
-            <form onsubmit="unlockDownload(event)" class="input-group">
-              <input type="text" id="downloadKeyInput" class="key-input" placeholder="WAK-XXXX-XXXX" maxlength="13" autocomplete="off" spellcheck="false" required />
-              <button type="submit" class="btn-check" id="dlUnlockBtn">Unlock</button>
-            </form>
-            <div id="downloadGateResult" class="result-box">
-              🔒 Download locked. Verify a valid generated key to reveal the direct download link.
+              <div class="app-main">
+                <div class="app-stat-row">
+                  <div class="app-mini-card">
+                    <div class="lbl">Curated Tweaks</div>
+                    <div class="val">185+</div>
+                  </div>
+                  <div class="app-mini-card">
+                    <div class="lbl">PC Fit Guard</div>
+                    <div class="val">Active</div>
+                  </div>
+                  <div class="app-mini-card">
+                    <div class="lbl">System Rollback</div>
+                    <div class="val">1-Click</div>
+                  </div>
+                </div>
+                <div class="tweak-preview-list">
+                  <div class="tweak-row">
+                    <span><strong>MMCSS &amp; Win32PrioritySeparation</strong> — Competitive frame pacing</span>
+                    <span class="toggle-pill">APPLIED</span>
+                  </div>
+                  <div class="tweak-row">
+                    <span><strong>1:1 Raw Input &amp; USB Selective Suspend</strong> — Zero pointer delay</span>
+                    <span class="toggle-pill">APPLIED</span>
+                  </div>
+                  <div class="tweak-row">
+                    <span><strong>TCP/IP ACK &amp; Nagle Optimization</strong> — Stabilized ping jitter</span>
+                    <span class="toggle-pill">APPLIED</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <div id="tweaks" class="sec-head">
-          <div>
-            <h2>Optimization Categories</h2>
-            <p>Organized into modular sections — all defaults remain untouched until toggled.</p>
+        <!-- SUPPORTED PLATFORMS MARQUEE STRIP -->
+        <div class="trust-strip reveal">
+          <div class="marquee-track">
+            <div class="marquee-group">
+              <span>WINDOWS 10 &amp; 11</span>
+              <span>VALORANT</span>
+              <span>FIVEM</span>
+              <span>ROBLOX</span>
+              <span>1-CLICK ROLLBACK</span>
+              <span>PC FIT GUARD</span>
+              <span>ZERO BLOAT</span>
+            </div>
+            <div class="marquee-group" aria-hidden="true">
+              <span>WINDOWS 10 &amp; 11</span>
+              <span>VALORANT</span>
+              <span>FIVEM</span>
+              <span>ROBLOX</span>
+              <span>1-CLICK ROLLBACK</span>
+              <span>PC FIT GUARD</span>
+              <span>ZERO BLOAT</span>
+            </div>
           </div>
         </div>
 
-        <section class="bento-grid">
-          <div class="bento-card">
-            <div class="bento-tag">01 • Core</div>
-            <div class="bento-title">CPU, GPU &amp; System</div>
-            <div class="bento-desc">Core unparking, boost states, HAGS, MPO tuning, and NTFS metadata cleanup.</div>
+        <!-- FEATURES SECTION -->
+        <section id="features" class="section">
+          <div class="sec-center reveal">
+            <span class="sec-kicker">Features</span>
+            <h2>Built for Competitive Consistency</h2>
+            <p>Every tweak is categorized, hardware-checked, and reversible without touching stock Windows stability.</p>
           </div>
-          <div class="bento-card">
-            <div class="bento-tag">02 • Peripherals</div>
-            <div class="bento-title">Mouse, KBD &amp; Latency</div>
-            <div class="bento-desc">1:1 pointer curves, input queue depths, USB suspend removal, and MMCSS priority.</div>
-          </div>
-          <div class="bento-card">
-            <div class="bento-tag">03 • Debloat</div>
-            <div class="bento-title">Privacy &amp; Cleaners</div>
-            <div class="bento-desc">Telemetry suppression, temp/prefetch/shader purges, and snappy UI transitions.</div>
-          </div>
-          <div class="bento-card">
-            <div class="bento-tag">04 • Ping</div>
-            <div class="bento-title">Networking &amp; Add-ons</div>
-            <div class="bento-desc">TCP stack tuning, Nagle/P2P controls, and background launcher trimming.</div>
-          </div>
-          <div class="bento-card">
-            <div class="bento-tag">05 • Smart Fit</div>
-            <div class="bento-title">PC Fit &amp; Risk Detection</div>
-            <div class="bento-desc">Auto-detects RAM, CPU cores, and GPU to flag safe vs. manual overrides.</div>
-          </div>
-          <div class="bento-card">
-            <div class="bento-tag">06 • Competitive</div>
-            <div class="bento-title">Valorant</div>
-            <div class="bento-desc">Vanguard-safe input, MMCSS scheduling, NIC ACK, and shader preservation.</div>
-          </div>
-          <div class="bento-card">
-            <div class="bento-tag">07 • Engine</div>
-            <div class="bento-title">Roblox</div>
-            <div class="bento-desc">Frame pacing, foreground priority, raw input, and clean cache tuning.</div>
-          </div>
-          <div class="bento-card">
-            <div class="bento-tag">08 • Stability</div>
-            <div class="bento-title">FiveM</div>
-            <div class="bento-desc">Executive paging, Core 0 isolation, TDR stability, and asset cache safety.</div>
+          <div class="feat-grid">
+            <div class="feat-card reveal" style="transition-delay:0.02s;">
+              <div class="feat-num">SYSTEM</div>
+              <h3>CPU, GPU &amp; Power</h3>
+              <p>Core unparking, boost policies, HAGS/MPO tuning, and clean scheduler priority.</p>
+            </div>
+            <div class="feat-card reveal" style="transition-delay:0.08s;">
+              <div class="feat-num">LATENCY</div>
+              <h3>Mouse &amp; Keyboard 1:1</h3>
+              <p>Eliminates USB power saving, tightens input queues, and locks true 1:1 pointer response.</p>
+            </div>
+            <div class="feat-card reveal" style="transition-delay:0.14s;">
+              <div class="feat-num">NETWORK</div>
+              <h3>Ping &amp; Packet Flow</h3>
+              <p>Optimizes NIC buffers, TCP ACK frequency, and background bandwidth throttling.</p>
+            </div>
+            <div class="feat-card reveal" style="transition-delay:0.20s;">
+              <div class="feat-num">SMART FIT</div>
+              <h3>PC Fit &amp; Risk Detection</h3>
+              <p>Scans your RAM, CPU cores, and GPU before applying so low-end or high-end rigs stay safe.</p>
+            </div>
+            <div class="feat-card reveal" style="transition-delay:0.26s;">
+              <div class="feat-num">GAMES</div>
+              <h3>Valorant, Roblox &amp; FiveM</h3>
+              <p>Dedicated anti-cheat-safe profiles for higher 1% lows and smoother frame times.</p>
+            </div>
+            <div class="feat-card reveal" style="transition-delay:0.32s;">
+              <div class="feat-num">SAFETY</div>
+              <h3>Instant Snapshot Rollback</h3>
+              <p>Revert any individual tweak or restore your previous system state in a single click.</p>
+            </div>
           </div>
         </section>
 
-        <section id="pricing" class="tier-grid">
-          <div class="tier-card">
-            <span class="pill-badge">Single-PC Lifetime License</span>
-            <h2 style="font-size:24px;font-weight:900;margin-top:10px;color:#ffffff;">Wak Leaks</h2>
-            <div class="price-big">${escapeHtml(formatPeso(KEY_PRICE))}</div>
-            <div style="font-size:12.5px;color:#e4e4e7;">One-time payment (GCash) • Instant Discord delivery</div>
-            <ul class="feat-list">
-              <li>✓ All 1,000+ Tweaks Included</li>
-              <li>✓ Smart Recommended Selection</li>
-              <li>✓ One-Click Rollback</li>
-              <li>✓ Free HWID Reset Support</li>
-            </ul>
-            <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" class="btn-cta btn-cta-main">
-              Purchase on Discord
-            </a>
-          </div>
-
-          <div class="safety-card">
-            <h3>Privacy &amp; Key Protection</h3>
-            <ul class="safety-list">
-              <li><strong>Key-Gated Downloads:</strong> Download links stay hidden until a generated key is verified.</li>
-              <li><strong>Masked Admin Views:</strong> Keys and HWIDs stay masked until explicitly revealed.</li>
-              <li><strong>Clean Public API:</strong> Key lookup never echoes full keys or raw hardware IDs.</li>
-              <li><strong>Cloud &amp; Disk Sync:</strong> Backed by local disk plus optional Redis or Gist mirror.</li>
-            </ul>
+        <!-- BENCHMARK COMPARISON WITH ANIMATED GAINS -->
+        <section id="benchmarks" class="section">
+          <div class="bench-box reveal" id="benchSection">
+            <div>
+              <span class="sec-kicker">Maximize Performance</span>
+              <h2 style="font-size:28px;font-weight:900;letter-spacing:-0.03em;margin-bottom:10px;">Higher 1% Lows. Lower Frame Time.</h2>
+              <p style="font-size:13.5px;color:var(--muted);margin-bottom:18px;">
+                Reducing background interrupts and DPC latency stabilizes frame pacing during heavy gunfights and crowded servers.
+              </p>
+              <a href="#pricing" class="btn btn-white">Get Started →</a>
+            </div>
+            <div class="bench-bars">
+              <div class="bar-group">
+                <div class="bar-head"><span>1% Low FPS Stability</span><span class="gain-pill" data-target="28" data-prefix="+" data-suffix="%">+0%</span></div>
+                <div class="bar-track"><div class="bar-fill-white" data-width="92%"></div></div>
+                <div class="bar-track"><div class="bar-fill-dim" data-width="64%"></div></div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-head"><span>Input Latency Reduction</span><span class="gain-pill" data-target="34" data-prefix="-" data-suffix="%">-0%</span></div>
+                <div class="bar-track"><div class="bar-fill-white" data-width="88%"></div></div>
+                <div class="bar-track"><div class="bar-fill-dim" data-width="56%"></div></div>
+              </div>
+              <div class="bar-group">
+                <div class="bar-head"><span>Background Process Overhead</span><span class="gain-pill" data-target="45" data-prefix="-" data-suffix="%">-0%</span></div>
+                <div class="bar-track"><div class="bar-fill-white" data-width="85%"></div></div>
+                <div class="bar-track"><div class="bar-fill-dim" data-width="45%"></div></div>
+              </div>
+            </div>
           </div>
         </section>
 
-        ${renderFooter()}
-      </div>
+        <!-- KEY-GATED DOWNLOAD & LICENSE VERIFIER -->
+        <section id="download" class="section">
+          <div class="sec-center reveal">
+            <span class="sec-kicker">Download and Check License Status</span>
+            <h2>Download &amp; Key Verification</h2>
+            <p>Verify your license key status or unlock the latest ${escapeHtml(appVersion)} build.</p>
+          </div>
+          <div class="portal-grid">
+            <div class="portal-card reveal" style="transition-delay:0.05s;">
+              <div>
+                <h3>Unlock ${escapeHtml(appVersion)} Download</h3>
+                <p style="margin-top:6px;">Enter your generated <code style="color:#fff;">WAK-XXXX-XXXX</code> key to reveal the direct installer link. (${escapeHtml(releaseNotes)})</p>
+              </div>
+              <form onsubmit="unlockDownload(event)" class="key-form">
+                <input type="text" id="downloadKeyInput" class="key-input" placeholder="WAK-XXXX-XXXX" maxlength="13" autocomplete="off" spellcheck="false" required />
+                <button type="submit" class="btn btn-white" id="dlUnlockBtn">Unlock</button>
+              </form>
+              <div id="downloadGateResult" class="status-box">
+                Download locked. Enter a valid key above to unlock.
+              </div>
+            </div>
+
+            <div class="portal-card reveal" style="transition-delay:0.12s;">
+              <div>
+                <h3>License Status Lookup</h3>
+                <p style="margin-top:6px;">Check whether a key is unused or bound to a PC (HWIDs remain masked for privacy).</p>
+              </div>
+              <form onsubmit="checkKeyPublic(event)" class="key-form">
+                <input type="text" id="publicKeyInput" class="key-input" placeholder="WAK-XXXX-XXXX" maxlength="13" autocomplete="off" spellcheck="false" required />
+                <button type="submit" class="btn btn-outline">Check</button>
+              </form>
+              <div id="publicKeyResult" class="status-box">
+                Enter a license key to inspect its current status.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VOUCHES SECTION -->
+        <section id="vouches" class="section">
+          <div class="sec-center reveal">
+            <span class="sec-kicker">Verified Proof</span>
+            <h2>Customer Vouches</h2>
+            <p>Feedback from verified buyers. View more inside <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">#vouches on Discord</a>.</p>
+          </div>
+          <div class="vouch-grid">
+            ${(db.vouches || []).slice(0, 6).map((v, idx) => `
+              <article class="vouch-card reveal" style="transition-delay:${(idx % 3) * 0.07}s;">
+                <div class="vouch-top">
+                  <span class="vouch-user">${escapeHtml(v.user)}</span>
+                  <span class="vouch-tag">${escapeHtml(v.tag || "VERIFIED")}</span>
+                </div>
+                <p class="vouch-quote">"${escapeHtml(v.quote)}"</p>
+                <div class="vouch-foot">
+                  <span>Verified Buyer #${idx + 1}</span>
+                  <span>${escapeHtml(v.date || "2026")}</span>
+                </div>
+              </article>
+            `).join("")}
+          </div>
+        </section>
+
+        <!-- PRICING SECTION -->
+        <section id="pricing" class="section">
+          <div class="sec-center reveal">
+            <span class="sec-kicker">Pricing</span>
+            <h2>One-Time Lifetime License</h2>
+            <p>No monthly subscriptions. Pay once and keep full access to updates.</p>
+          </div>
+          <div class="pricing-wrap reveal">
+            <div class="price-card">
+              <span class="eyebrow" style="margin-bottom:6px;">SINGLE-PC LIFETIME KEY</span>
+              <div class="price-amount">${escapeHtml(formatPeso(KEY_PRICE))}</div>
+              <div class="price-sub">One-time payment via GCash • Instant Discord key delivery</div>
+              <ul class="price-list">
+                <li>✓ All 185+ Windows &amp; Game Tweaks</li>
+                <li>✓ Smart Recommended &amp; PC Fit Guard</li>
+                <li>✓ One-Click Snapshot Rollback</li>
+                <li>✓ Free HWID Reset Support on PC Upgrade</li>
+              </ul>
+              <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener" class="btn btn-white btn-lg" style="width:100%;">
+                Purchase on Discord →
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <!-- INLINE FAQ -->
+        <section id="faq" class="section">
+          <div class="sec-center reveal">
+            <span class="sec-kicker">FAQ</span>
+            <h2>Common Questions</h2>
+          </div>
+          <div class="faq-stack">
+            <details class="faq-item reveal" style="transition-delay:0.04s;">
+              <summary>How does the 1 Key = 1 PC work? <span>+</span></summary>
+              <p>Your key binds to your PC hardware ID on first activation. If you upgrade hardware or switch PCs, open a ticket in Discord for a free HWID reset.</p>
+            </details>
+            <details class="faq-item reveal" style="transition-delay:0.09s;">
+              <summary>Is Wak Leaks safe for Valorant Vanguard and FiveM? <span>+</span></summary>
+              <p>Yes. All tweaks adjust documented Windows registry, power, scheduler, and network parameters—never game memory or anti-cheat drivers.</p>
+            </details>
+            <details class="faq-item reveal" style="transition-delay:0.14s;">
+              <summary>Can I undo tweaks back to Windows defaults? <span>+</span></summary>
+              <p>Yes. Built-in rollback lets you revert individual tweaks or restore your pre-optimization snapshot in one click.</p>
+            </details>
+            <details class="faq-item reveal" style="transition-delay:0.19s;">
+              <summary>How do I get my key after paying? <span>+</span></summary>
+              <p>Join our Discord server, open a purchase ticket (${escapeHtml(formatPeso(KEY_PRICE))} GCash), and receive your key immediately to unlock the download above.</p>
+            </details>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container footer-inner">
+          <div>© 2026 Wak Leaks • Coded by Dos &amp; Wak</div>
+          <div class="footer-links">
+            <a href="#features">Features</a>
+            <a href="#download">Download</a>
+            <a href="#vouches">Vouches</a>
+            <a href="/faq">FAQ</a>
+            <a href="/contact">Contact</a>
+            <a href="${escapeHtml(DISCORD_INVITE)}" target="_blank" rel="noopener">Discord</a>
+          </div>
+        </div>
+      </footer>
 
       <script>
+        // 1. CLIENT-SIDE ANTI-INSPECT / ANTI-CTRL+U / ANTI-DEVTOOLS DETERRENT
+        (function protectFrontEnd() {
+          document.addEventListener("contextmenu", (e) => e.preventDefault(), { capture: true });
+          document.addEventListener("selectstart", (e) => {
+            if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+            e.preventDefault();
+          }, { capture: true });
+          document.addEventListener("keydown", (e) => {
+            const key = (e.key || "").toLowerCase();
+            if (
+              e.key === "F12" ||
+              (e.ctrlKey && e.shiftKey && ["i", "j", "c", "k"].includes(key)) ||
+              (e.metaKey && e.altKey && ["i", "j", "c"].includes(key)) ||
+              ((e.ctrlKey || e.metaKey) && ["u", "s", "p", "c", "a"].includes(key))
+            ) {
+              e.preventDefault();
+              e.stopPropagation();
+              return false;
+            }
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && key === "a") {
+              e.preventDefault();
+              const adminBtn = document.getElementById("hiddenAdminBtn");
+              if (adminBtn) {
+                adminBtn.style.display = adminBtn.style.display === "none" ? "inline-flex" : "none";
+              }
+            }
+          }, { capture: true });
+
+          window.unlockAdminBtn = function () {
+            const adminBtn = document.getElementById("hiddenAdminBtn");
+            if (adminBtn) adminBtn.style.display = "inline-flex";
+          };
+        })();
+
+        // 2. LIVE ABSTRACT BLACK & WHITE WAVE PATTERN CANVAS
+        (function initAbstractWaves() {
+          const canvas = document.getElementById("waveCanvas");
+          if (!canvas) return;
+          const ctx = canvas.getContext("2d");
+          let w = 0, h = 0, t = 0;
+          let mouseX = 0.5, mouseY = 0.5;
+
+          function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            w = window.innerWidth;
+            h = window.innerHeight;
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+          resize();
+          window.addEventListener("resize", resize, { passive: true });
+          window.addEventListener("mousemove", (e) => {
+            mouseX = e.clientX / Math.max(w, 1);
+            mouseY = e.clientY / Math.max(h, 1);
+          }, { passive: true });
+
+          const ribbons = [
+            { amp: 46, freq: 0.0042, speed: 0.011, phase: 0.0, yRatio: 0.24, alpha: 0.22, width: 1.5 },
+            { amp: 64, freq: 0.0031, speed: -0.0085, phase: 1.4, yRatio: 0.42, alpha: 0.16, width: 1.2 },
+            { amp: 52, freq: 0.0050, speed: 0.0135, phase: 2.7, yRatio: 0.60, alpha: 0.20, width: 1.4 },
+            { amp: 74, freq: 0.0026, speed: -0.007, phase: 4.1, yRatio: 0.78, alpha: 0.14, width: 1.1 },
+            { amp: 38, freq: 0.0062, speed: 0.016, phase: 5.2, yRatio: 0.50, alpha: 0.11, width: 1.0 }
+          ];
+
+          function draw() {
+            ctx.clearRect(0, 0, w, h);
+            const step = Math.max(8, Math.floor(w / 150));
+
+            for (let r = 0; r < ribbons.length; r++) {
+              const rb = ribbons[r];
+              ctx.beginPath();
+              const baseY = h * rb.yRatio + (mouseY - 0.5) * 28;
+              const dynAmp = rb.amp + (mouseX - 0.5) * 22;
+
+              for (let x = 0; x <= w + step; x += step) {
+                const wave1 = Math.sin(x * rb.freq + t * (rb.speed * 60) + rb.phase) * dynAmp;
+                const wave2 = Math.cos(x * (rb.freq * 1.85) - t * (rb.speed * 38) + rb.phase) * (dynAmp * 0.32);
+                const y = baseY + wave1 + wave2;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.strokeStyle = "rgba(255, 255, 255, " + rb.alpha + ")";
+              ctx.lineWidth = rb.width;
+              ctx.stroke();
+            }
+
+            t += 0.016;
+            requestAnimationFrame(draw);
+          }
+          requestAnimationFrame(draw);
+        })();
+
+        // 3. SCROLL REVEAL + MEASURED GAINS BAR & COUNTER ANIMATION
+        (function initScrollAnimations() {
+          const reveals = document.querySelectorAll(".reveal");
+          let gainsAnimated = false;
+
+          function animateMeasuredGainsOnce() {
+            document.querySelectorAll(".bar-fill-white, .bar-fill-dim").forEach((bar) => {
+              bar.style.transition = "none";
+              bar.style.width = "0%";
+            });
+            document.querySelectorAll(".gain-pill").forEach((pill) => {
+              const prefix = pill.getAttribute("data-prefix") || "";
+              const suffix = pill.getAttribute("data-suffix") || "";
+              pill.textContent = prefix + "0" + suffix;
+            });
+
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                document.querySelectorAll(".bar-fill-white").forEach((bar, i) => {
+                  const targetW = bar.getAttribute("data-width");
+                  bar.style.transition = "width 1.15s cubic-bezier(0.16, 1, 0.3, 1) " + (i * 0.1) + "s";
+                  if (targetW) bar.style.width = targetW;
+                });
+                document.querySelectorAll(".bar-fill-dim").forEach((bar, i) => {
+                  const targetW = bar.getAttribute("data-width");
+                  bar.style.transition = "width 0.95s cubic-bezier(0.16, 1, 0.3, 1) " + (i * 0.1 + 0.14) + "s";
+                  if (targetW) bar.style.width = targetW;
+                });
+
+                document.querySelectorAll(".gain-pill").forEach((pill, i) => {
+                  const target = parseInt(pill.getAttribute("data-target") || "0", 10);
+                  const prefix = pill.getAttribute("data-prefix") || "";
+                  const suffix = pill.getAttribute("data-suffix") || "";
+                  const duration = 1100;
+                  const delay = i * 100;
+                  const startTime = performance.now() + delay;
+
+                  function tick(now) {
+                    if (now < startTime) {
+                      requestAnimationFrame(tick);
+                      return;
+                    }
+                    const elapsed = now - startTime;
+                    const progress = Math.min(elapsed / duration, 1);
+                    const eased = 1 - Math.pow(1 - progress, 3);
+                    const current = Math.round(target * eased);
+                    pill.textContent = prefix + current + suffix;
+                    if (progress < 1) requestAnimationFrame(tick);
+                  }
+                  requestAnimationFrame(tick);
+                });
+              });
+            });
+          }
+
+          function runMeasuredGains() {
+            if (gainsAnimated) return;
+            gainsAnimated = true;
+            animateMeasuredGainsOnce();
+            setInterval(() => {
+              const benchEl = document.getElementById("benchSection");
+              if (!benchEl) return;
+              const r = benchEl.getBoundingClientRect();
+              if (r.top < window.innerHeight && r.bottom > 0) {
+                animateMeasuredGainsOnce();
+              }
+            }, 4200);
+          }
+
+          const observer = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("in-view");
+                if (entry.target.id === "benchSection" || entry.target.closest("#benchmarks")) {
+                  runMeasuredGains();
+                }
+                observer.unobserve(entry.target);
+              }
+            });
+          }, { threshold: 0.12, rootMargin: "0px 0px -30px 0px" });
+
+          reveals.forEach((el) => observer.observe(el));
+
+          // Fallback check for already-visible elements or fast scroll
+          function checkFallback() {
+            const vh = window.innerHeight || 800;
+            reveals.forEach((el) => {
+              const rect = el.getBoundingClientRect();
+              if (rect.top < vh * 0.92) {
+                el.classList.add("in-view");
+                if (el.id === "benchSection" || el.closest("#benchmarks")) {
+                  runMeasuredGains();
+                }
+              }
+            });
+          }
+          window.addEventListener("scroll", checkFallback, { passive: true });
+          setTimeout(checkFallback, 120);
+        })();
+
+        // 4. PUBLIC KEY CHECK & UNLOCK DOWNLOAD
         async function checkKeyPublic(e) {
           e.preventDefault();
           const input = document.getElementById("publicKeyInput");
           const box = document.getElementById("publicKeyResult");
           const key = (input.value || "").trim().toUpperCase();
           if (!key) return;
-          box.className = "result-box";
+          box.className = "status-box";
           box.textContent = "Checking key status...";
           try {
             const resp = await fetch("/api/key-status?key=" + encodeURIComponent(key), { cache: "no-store" });
             const data = await resp.json();
             if (!data.found) {
-              box.className = "result-box result-warn";
+              box.className = "status-box status-warn";
               box.textContent = data.message || "Key not found.";
               return;
             }
             if (data.status === "unused") {
-              box.className = "result-box result-ok";
+              box.className = "status-box status-ok";
               box.innerHTML = "<strong>UNUSED / AVAILABLE</strong> — Ready to bind to 1 PC on first activation.";
             } else {
-              box.className = "result-box result-warn";
+              box.className = "status-box status-warn";
               box.innerHTML = "<strong>ACTIVE / BOUND</strong> — Bound to a single PC (" + (data.hwid_masked || "HWID Protected") + ").";
             }
           } catch (_) {
-            box.className = "result-box result-warn";
+            box.className = "status-box status-warn";
             box.textContent = "Could not query key status.";
           }
         }
@@ -1043,7 +1734,7 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
 
           btn.disabled = true;
           btn.textContent = "Checking...";
-          box.className = "result-box";
+          box.className = "status-box";
           box.textContent = "Verifying generated license key...";
 
           try {
@@ -1054,16 +1745,16 @@ app.get(["/", "/en-us", "/en-us/"], (req, res) => {
             });
             const data = await resp.json();
             if (!data.allowed) {
-              box.className = "result-box result-warn";
-              box.textContent = "❌ " + (data.message || "Invalid or ungenerated license key.");
+              box.className = "status-box status-warn";
+              box.textContent = data.message || "Invalid or ungenerated license key.";
             } else {
-              box.className = "result-box result-ok";
+              box.className = "status-box status-ok";
               box.innerHTML =
-                "<div style='margin-bottom:10px;'>✅ <strong>Key Verified (" + data.version + ")</strong> — Status: " + data.status.toUpperCase() + "</div>" +
-                "<a href='" + data.download_url + "' target='_blank' rel='noopener' class='btn-cta btn-cta-main' style='width:100%;justify-content:center;'>⬇ Download Wak Leaks " + data.version + "</a>";
+                "<div style='margin-bottom:10px;'><strong>Key Verified (" + data.version + ")</strong> — Status: " + data.status.toUpperCase() + "</div>" +
+                "<a href='" + data.download_url + "' target='_blank' rel='noopener' class='btn btn-white' style='width:100%;'>Download Wak Leaks " + data.version + "</a>";
             }
           } catch (_) {
-            box.className = "result-box result-warn";
+            box.className = "status-box status-warn";
             box.textContent = "Error verifying license key. Please try again.";
           } finally {
             btn.disabled = false;
@@ -1090,9 +1781,9 @@ app.get("/faq", (req, res) => {
       <style>
         ${getWhiteNeonStyles()}
         .page-hero {
-          padding: 30px; border-radius: 22px;
+          padding: 30px; border-radius: 14px;
           background: var(--card); border: 1px solid rgba(255, 255, 255, 0.35);
-          box-shadow: 0 0 24px rgba(255, 255, 255, 0.12);
+          box-shadow: none;
           margin-bottom: 26px;
         }
         .page-hero h1 { font-size: 34px; font-weight: 900; letter-spacing: -0.7px; margin: 10px 0 8px; }
@@ -1100,7 +1791,7 @@ app.get("/faq", (req, res) => {
 
         .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 34px; }
         .faq-card {
-          padding: 22px; border-radius: 18px;
+          padding: 22px; border-radius: 12px;
           background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.2);
           transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
         }
@@ -1169,9 +1860,9 @@ app.get("/contact", (req, res) => {
       <style>
         ${getWhiteNeonStyles()}
         .page-hero {
-          padding: 30px; border-radius: 22px;
+          padding: 30px; border-radius: 14px;
           background: var(--card); border: 1px solid rgba(255, 255, 255, 0.35);
-          box-shadow: 0 0 24px rgba(255, 255, 255, 0.12);
+          box-shadow: none;
           margin-bottom: 26px;
         }
         .page-hero h1 { font-size: 34px; font-weight: 900; letter-spacing: -0.7px; margin: 10px 0 8px; }
@@ -1308,9 +1999,18 @@ app.get("/api/key-status", (req, res) => {
   });
 });
 
-// KEY-GATED DOWNLOAD ENDPOINT (Checks if key exists in generated keys DB)
-app.post("/api/download", (req, res) => {
-  const cleanKey = String((req.body && req.body.key) || "").trim().toUpperCase();
+function normalizeDownloadUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("/") || /^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+function handleDownloadRequest(req, res) {
+  const rawKey = req.method === "GET" ? req.query.key : (req.body && req.body.key);
+  const cleanKey = String(rawKey || "").trim().toUpperCase();
   if (!cleanKey) {
     return res.status(400).json({ allowed: false, message: "Please enter your license key first." });
   }
@@ -1322,8 +2022,10 @@ app.post("/api/download", (req, res) => {
     return res.json({ allowed: false, message: "Invalid or ungenerated license key." });
   }
 
-  const downloadUrl = ((db.settings && db.settings.download_url) || DEFAULT_DOWNLOAD_URL || "").trim();
+  const rawUrl = ((db.settings && db.settings.download_url) || DEFAULT_DOWNLOAD_URL || "").trim();
+  const downloadUrl = normalizeDownloadUrl(rawUrl);
   const appVersion = ((db.settings && db.settings.app_version) || DEFAULT_APP_VERSION || "v3.0").trim();
+  const releaseNotes = ((db.settings && db.settings.release_notes) || "").trim();
 
   if (!downloadUrl) {
     return res.json({
@@ -1337,9 +2039,14 @@ app.post("/api/download", (req, res) => {
     allowed: true,
     status: record.status,
     version: appVersion,
+    release_notes: releaseNotes,
     download_url: downloadUrl,
   });
-});
+}
+
+// KEY-GATED DOWNLOAD ENDPOINT (Checks if key exists in generated keys DB)
+app.post("/api/download", handleDownloadRequest);
+app.get("/api/download", handleDownloadRequest);
 
 // Health endpoint for UptimeRobot / Render keep-alive pings
 app.get("/health", (req, res) => {
@@ -1417,7 +2124,16 @@ app.post("/api/license", (req, res) => {
     }
     record.last_seen = new Date().toISOString();
     saveDb(db);
-    return res.json({ allowed: true, message: "Verified." });
+    const latestVersion = ((db.settings && db.settings.app_version) || DEFAULT_APP_VERSION || "v3.0").trim();
+    const latestDownloadUrl = normalizeDownloadUrl((db.settings && db.settings.download_url) || DEFAULT_DOWNLOAD_URL || "");
+    const latestNotes = ((db.settings && db.settings.release_notes) || "").trim();
+    return res.json({
+      allowed: true,
+      message: "Verified.",
+      latest_version: latestVersion,
+      release_notes: latestNotes,
+      download_url: latestDownloadUrl || null,
+    });
   }
 
   return res.status(400).json({ allowed: false, message: "Invalid action." });
@@ -1466,6 +2182,11 @@ app.post("/admin/restore", requireAdmin, (req, res) => {
     db.support_messages = Array.from(restMap.values())
       .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
       .slice(0, 200);
+    const vMap = new Map();
+    [...(db.vouches || []), ...(incoming.vouches || [])].forEach((v) => {
+      if (v && v.id) vMap.set(v.id, v);
+    });
+    db.vouches = Array.from(vMap.values()).slice(0, 60);
     saveDb(db);
     appendAuditEvent("DB_RESTORED", `Merged ${Object.keys(incoming.keys).length} key(s) from JSON backup`);
   } catch (err) {
@@ -1477,9 +2198,11 @@ app.post("/admin/restore", requireAdmin, (req, res) => {
 // ADMIN RELEASE / DOWNLOAD CONFIGURATOR
 app.post("/admin/settings/download", requireAdmin, (req, res) => {
   const db = loadDb();
-  const appVersion = String((req.body && req.body.app_version) || "v3.0").trim().slice(0, 32);
-  const downloadUrl = String((req.body && req.body.download_url) || "").trim().slice(0, 500);
-  const releaseNotes = String((req.body && req.body.release_notes) || "").trim().slice(0, 180);
+  const prevSettings = db.settings || {};
+  const appVersion = String((req.body && req.body.app_version) || prevSettings.app_version || "v3.0").trim().slice(0, 32);
+  const rawUrl = String((req.body && req.body.download_url) || "").trim().slice(0, 500);
+  const downloadUrl = normalizeDownloadUrl(rawUrl) || String(prevSettings.download_url || "").trim();
+  const releaseNotes = String((req.body && req.body.release_notes) || prevSettings.release_notes || "").trim().slice(0, 180);
 
   db.settings = {
     app_version: appVersion || "v3.0",
@@ -1488,7 +2211,7 @@ app.post("/admin/settings/download", requireAdmin, (req, res) => {
   };
   saveDb(db);
   appendAuditEvent("RELEASE_UPDATED", `Updated download release to ${db.settings.app_version}`);
-  res.redirect("/admin");
+  res.redirect("/admin?updated=1");
 });
 
 // 3. PASSWORD-PROTECTED ADMIN DASHBOARD UI
@@ -1500,6 +2223,7 @@ app.get("/admin", requireAdmin, (req, res) => {
     release_notes: "Automatic PC Fit & Risk Detection + Smart Recommended Selection",
   };
   const supportMessages = (db.support_messages || []).slice(0, 30);
+  const vouchesList = (db.vouches || []).slice(0, 40);
   const openTicketsCount = supportMessages.filter((m) => m.status !== "resolved").length;
   const auditEvents = loadAuditLog().slice(0, 15);
   const keysList = Object.values(db.keys).sort((a, b) =>
@@ -1537,8 +2261,8 @@ app.get("/admin", requireAdmin, (req, res) => {
       const maskedHwid = k.hwid ? maskSecretCode(k.hwid, 5, 4) : "-";
       return `
         <tr data-status="${escapeHtml(k.status)}" data-search="${escapeHtml(
-          `${k.key} ${k.pc_name || ""} ${k.hwid || ""} ${k.note || ""}`.toLowerCase()
-        )}">
+        `${k.key} ${k.pc_name || ""} ${k.hwid || ""} ${k.note || ""}`.toLowerCase()
+      )}">
           <td>
             <div class="key-cell">
               <span class="key-code secret-val" data-real="${escapeHtml(k.key)}" data-masked="${escapeHtml(maskedKey)}">${escapeHtml(maskedKey)}</span>
@@ -1575,8 +2299,8 @@ app.get("/admin", requireAdmin, (req, res) => {
 
   const auditItemsHtml = auditEvents.length
     ? auditEvents
-        .map(
-          (ev) => `
+      .map(
+        (ev) => `
           <div class="audit-item">
             <div>
               <span class="audit-type">${escapeHtml(ev.type)}</span>
@@ -1585,15 +2309,15 @@ app.get("/admin", requireAdmin, (req, res) => {
             </div>
             <span class="mono" style="font-size:11px;color:#a1a1aa;">${escapeHtml(formatDateShort(ev.timestamp))}</span>
           </div>`
-        )
-        .join("")
+      )
+      .join("")
     : `<div style="color:#a1a1aa;font-size:12.5px;">No activation or security events recorded yet.</div>`;
 
   const supportInboxHtml = supportMessages.length
     ? supportMessages
-        .map((m) => {
-          const isResolved = m.status === "resolved";
-          return `
+      .map((m) => {
+        const isResolved = m.status === "resolved";
+        return `
           <div class="audit-item" style="align-items:flex-start;gap:14px;">
             <div style="flex:1;min-width:220px;">
               <div style="margin-bottom:4px;">
@@ -1621,8 +2345,8 @@ app.get("/admin", requireAdmin, (req, res) => {
               </div>
             </div>
           </div>`;
-        })
-        .join("")
+      })
+      .join("")
     : `<div style="color:#a1a1aa;font-size:12.5px;">No contact / support messages submitted yet.</div>`;
 
   res.send(`
@@ -1639,9 +2363,9 @@ app.get("/admin", requireAdmin, (req, res) => {
 
         .topbar {
           display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
-          padding: 18px 22px; border-radius: 18px;
+          padding: 18px 22px; border-radius: 12px;
           background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.28);
-          box-shadow: 0 0 22px rgba(255, 255, 255, 0.08);
+          box-shadow: none;
           backdrop-filter: blur(14px); margin-bottom: 20px;
         }
         .brand { display: flex; align-items: center; gap: 14px; }
@@ -1679,7 +2403,7 @@ app.get("/admin", requireAdmin, (req, res) => {
           margin-bottom: 20px;
         }
         .stat-card {
-          padding: 18px 20px; border-radius: 16px;
+          padding: 18px 20px; border-radius: 12px;
           background: var(--card); border: 1px solid rgba(255, 255, 255, 0.2);
         }
         .stat-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 700; }
@@ -1688,7 +2412,7 @@ app.get("/admin", requireAdmin, (req, res) => {
 
         .controls-bar {
           display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
-          padding: 16px 20px; border-radius: 16px;
+          padding: 16px 20px; border-radius: 12px;
           background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.2);
           margin-bottom: 18px;
         }
@@ -1726,7 +2450,7 @@ app.get("/admin", requireAdmin, (req, res) => {
         .filter-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
         .table-wrap {
-          border-radius: 16px; background: var(--surface);
+          border-radius: 12px; background: var(--surface);
           border: 1px solid rgba(255, 255, 255, 0.22); overflow-x: auto; margin-bottom: 20px;
         }
         table { width: 100%; border-collapse: collapse; }
@@ -1758,7 +2482,7 @@ app.get("/admin", requireAdmin, (req, res) => {
         .row-actions { display: flex; gap: 6px; }
 
         .audit-card {
-          padding: 18px 20px; border-radius: 16px;
+          padding: 18px 20px; border-radius: 12px;
           background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.2); margin-bottom: 18px;
         }
         .audit-title { font-size: 14px; font-weight: 800; margin-bottom: 12px; color: #ffffff; }
@@ -1831,9 +2555,10 @@ app.get("/admin", requireAdmin, (req, res) => {
         <!-- DOWNLOAD RELEASE MANAGER -->
         <section class="audit-card" style="border-color: rgba(255,255,255,0.45);">
           <div class="audit-title">Optimizer Release &amp; Key-Gated Download Link</div>
+          ${req.query.updated === "1" ? `<div style="margin-bottom:12px;padding:10px 14px;border-radius:9px;background:rgba(255,255,255,0.12);border:1px solid #ffffff;color:#ffffff;font-size:12.5px;font-weight:700;">✓ Release settings saved (${escapeHtml(currentSettings.app_version || "v3.0")}) and synced to storefront &amp; download gate.</div>` : ""}
           <form method="POST" action="/admin/settings/download" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
             <input type="text" name="app_version" value="${escapeHtml(currentSettings.app_version || "v3.0")}" placeholder="Version (e.g. v3.0)" style="width:130px;" required />
-            <input type="url" name="download_url" value="${escapeHtml(currentSettings.download_url || "")}" placeholder="Direct Download URL (Google Drive, MediaFire, GitHub Release, etc.)" style="flex:1;min-width:280px;" required />
+            <input type="text" name="download_url" value="${escapeHtml(currentSettings.download_url || "")}" placeholder="Direct Download URL (Google Drive, MediaFire, GitHub Release, etc.)" style="flex:1;min-width:280px;" />
             <input type="text" name="release_notes" value="${escapeHtml(currentSettings.release_notes || "")}" placeholder="Short changelog highlight..." style="flex:1;min-width:220px;" />
             <button type="submit" class="btn-primary">Save Release Link</button>
           </form>
@@ -1880,6 +2605,29 @@ app.get("/admin", requireAdmin, (req, res) => {
             </tbody>
           </table>
         </div>
+
+        <section class="audit-card" style="border-color: rgba(255,255,255,0.45);">
+          <div class="audit-title">Storefront Vouches Manager (${vouchesList.length} Active)</div>
+          <form method="POST" action="/admin/vouches/add" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+            <input type="text" name="user" placeholder="@username or buyer tag" style="width:180px;" required />
+            <input type="text" name="tag" placeholder="Tag (e.g. VALORANT, ₱300)" style="width:160px;" />
+            <input type="text" name="quote" placeholder="Short 1-2 line buyer vouch..." style="flex:1;min-width:240px;" required />
+            <button type="submit" class="btn-primary">Add Vouch</button>
+          </form>
+          ${vouchesList.length ? vouchesList.map((v) => `
+            <div class="audit-item">
+              <div>
+                <span class="audit-type">${escapeHtml(v.tag || "VERIFIED")}</span>
+                <strong style="color:#ffffff;margin-right:8px;">${escapeHtml(v.user)}</strong>
+                <span class="audit-detail">"${escapeHtml(v.quote)}"</span>
+              </div>
+              <form method="POST" action="/admin/vouches/delete" onsubmit="return confirm('Remove this vouch?');">
+                <input type="hidden" name="id" value="${escapeHtml(v.id)}" />
+                <button type="submit" class="btn-danger" style="padding:5px 10px;font-size:11px;">Delete</button>
+              </form>
+            </div>
+          `).join("") : `<div style="color:#a1a1aa;font-size:12.5px;">No vouches added yet.</div>`}
+        </section>
 
         <section class="audit-card">
           <div class="audit-title">Restore / Merge Keys from Backup JSON</div>
@@ -2033,6 +2781,40 @@ app.post("/admin/support/delete", requireAdmin, (req, res) => {
   if (db.support_messages.length !== beforeLen) {
     saveDb(db);
     appendAuditEvent("SUPPORT_DELETED", `Deleted support ticket ${id}`);
+  }
+  res.redirect("/admin");
+});
+
+app.post("/admin/vouches/add", requireAdmin, (req, res) => {
+  const user = String((req.body && req.body.user) || "").trim().slice(0, 50);
+  const tag = String((req.body && req.body.tag) || "VERIFIED").trim().slice(0, 28).toUpperCase();
+  const quote = String((req.body && req.body.quote) || "").trim().slice(0, 220);
+  if (user && quote) {
+    const db = loadDb();
+    const entry = {
+      id: "v-" + crypto.randomBytes(4).toString("hex"),
+      user: user.startsWith("@") ? user : "@" + user,
+      tag: tag || "VERIFIED",
+      quote,
+      date: new Date().toISOString().slice(0, 10),
+    };
+    db.vouches = [entry, ...(db.vouches || [])].slice(0, 60);
+    saveDb(db);
+    appendAuditEvent("VOUCH_ADDED", `Added vouch from ${entry.user} [${entry.tag}]`);
+  }
+  res.redirect("/admin");
+});
+
+app.post("/admin/vouches/delete", requireAdmin, (req, res) => {
+  const id = String((req.body && req.body.id) || "").trim();
+  if (id) {
+    const db = loadDb();
+    const beforeLen = (db.vouches || []).length;
+    db.vouches = (db.vouches || []).filter((v) => v.id !== id);
+    if (db.vouches.length !== beforeLen) {
+      saveDb(db);
+      appendAuditEvent("VOUCH_DELETED", `Removed vouch ${id}`);
+    }
   }
   res.redirect("/admin");
 });
